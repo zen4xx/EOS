@@ -148,6 +148,7 @@ int ext2_vfs_write(vfs_node_t *node, uint64_t offset, uint32_t size, const void*
 vfs_node_t *ext2_vfs_create(vfs_node_t *parent, const char *name);
 int ext2_vfs_truncate(vfs_node_t *node);
 int ext2_vfs_sync(vfs_node_t *node);
+int ext2_vfs_stat(vfs_node_t *node, struct stat *st);
 int vfs_mount_ext2_root(void);
 
 #endif

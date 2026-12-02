@@ -2,6 +2,7 @@
 #define VFS_H
 
 #include "../libc/stdint.h"
+#include "../libc/stat.h"
 
 #define VFS_MAX_PATH 512
 #define VFS_MAX_NAME 256
@@ -11,11 +12,6 @@
 #define VFS_FLAG_DIRECTORY  0x02
 #define VFS_FLAG_MOUNTPOINT 0x04
 #define VFS_FLAG_DEVICE     0x08
-
-#define O_RDONLY     0
-#define O_WRONLY     1
-#define O_RDWR       2
-#define O_ACCMODE    0x3
 
 #define O_CREAT      0x0100
 #define O_TRUNC      0x0200
@@ -38,6 +34,7 @@ typedef struct vfs_ops {
     int (*truncate)(vfs_node_t *node);
     int (*sync)(vfs_node_t *node);
     int (*close)(vfs_node_t *node);
+    int (*stat)(vfs_node_t *node, struct stat *st);
     vfs_node_t *(*finddir)(vfs_node_t *node, const char *name);
     vfs_node_t *(*mkdir)(vfs_node_t *parent, const char *name);
     vfs_node_t *(*create)(vfs_node_t *parent, const char *name);
@@ -82,5 +79,8 @@ int vfs_mount_path(const char *path, vfs_node_t *root);
 
 void vfs_node_hold(vfs_node_t *node);
 void vfs_node_release(vfs_node_t *node);
+
+int sys_fstat(int fd, struct stat *ub);
+int sys_stat(const char *path, struct stat *ub);
 
 #endif

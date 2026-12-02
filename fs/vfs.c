@@ -3,6 +3,11 @@
 #include "../libc/memory.h"
 #include "../libc/stdlib.h"
 
+#define O_RDONLY     0
+#define O_WRONLY     1
+#define O_RDWR       2
+#define O_ACCMODE    0x3
+
 vfs_node_t *vfs_root = NULL;
 vfs_node_t *vfs_cwd = NULL;
 

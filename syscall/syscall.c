@@ -5,7 +5,8 @@
 #include "../kernel/alloc.h"
 #include "../multitasking/mt.h"
 #include "../fs/fd.h"
-#include "../fs/ext2.h"
+#include "../kernel/mmap.h"
+// #include "../libc"
 
 #define ACPI_PORT_1 0x604
 #define ACPI_PORT_2 0xb004
@@ -39,8 +40,9 @@ u64 syscall_handler(u64* regs) {
     u64 a1  = regs[REG_RDI];  // First argument
     u64 a2  = regs[REG_RSI];  // Second argument
     u64 a3  = regs[REG_RDX];  // Third argument
-//    u64 a4  = regs[REG_RCX];  // Fourth argument (uncomment if needed)
-//    u64 a5  = regs[REG_R8];   // Fifth argument  (uncomment if needed)
+    u64 a4  = regs[REG_RCX];  // Fourth argument
+    u64 a5  = regs[REG_R8];   // Fifth argument
+    u64 a6  = regs[REG_R9];   // Sixth argument
 
     switch (num) {
     case SYSCALL_EXIT:
@@ -65,6 +67,16 @@ u64 syscall_handler(u64* regs) {
 
     case SYSCALL_WRITE:
         return (u64)fd_write(get_current_fd_table(), (int)a1, (const void*)a2, (size_t)a3);
+
+    case SYSCALL_MMAP:
+        return (u64)sys_mmap((void *)a1, a2, (int)a3, (int)a4, (int)a5, a6);
+    case SYSCALL_MUNMAP:
+        return (u64)sys_munmap((void *)a1, a2);
+
+    case SYSCALL_FSTAT:
+        return (u64)sys_fstat((int)a1, (struct stat *)a2);
+    case SYSCALL_STAT:
+        return (u64)sys_stat((const char *)a1, (struct stat *)a2);
 
     case SYSCALL_MKDIR:
         return (u64)vfs_mkdir((const char*)a1);    

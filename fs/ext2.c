@@ -15,7 +15,8 @@ static vfs_ops_t ext2_vfs_ops = {
     .mkdir = ext2_vfs_mkdir,
     .readdir = ext2_vfs_readdir,
     .truncate = ext2_vfs_truncate,
-    .sync = ext2_vfs_sync
+    .sync = ext2_vfs_sync,
+    .stat = ext2_vfs_stat
 };
 
 static buf_t *group_desc(ext2_fs_t *fs, uint32_t g, ext2_group_desc_t **out)
@@ -1010,4 +1011,27 @@ int ext2_vfs_readdir(vfs_node_t *node, uint32_t index, vfs_dirent_t *dirent) {
 int ext2_vfs_sync(vfs_node_t *node)
 {
     return ext2_sync((ext2_fs_t*)node->device);
+}
+
+
+int ext2_vfs_stat(vfs_node_t *node, struct stat *st)
+{
+    ext2_fs_t *fs = (ext2_fs_t *)node->device;
+    ext2_inode_t in;
+    if (ext2_inode_read(fs, node->inode, &in)) return -1;
+
+    memset(st, 0, sizeof(*st));
+    st->st_dev     = 0;
+    st->st_ino     = node->inode;
+    st->st_mode    = in.i_mode;
+    st->st_nlink   = in.i_links_count;
+    st->st_uid     = in.i_uid;
+    st->st_gid     = in.i_gid;
+    st->st_size    = in.i_size;
+    st->st_atime   = in.i_atime;
+    st->st_mtime   = in.i_mtime;
+    st->st_ctime   = in.i_ctime;
+    st->st_blksize = fs->block_size;
+    st->st_blocks  = in.i_blocks;
+    return 0;
 }

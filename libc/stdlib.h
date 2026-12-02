@@ -6,6 +6,11 @@
 
 #define VFS_MAX_NAME 256
 
+#define O_RDONLY     0
+#define O_WRONLY     1
+#define O_RDWR       2
+#define O_ACCMODE    0x3
+
 typedef struct 
 {
     char name[VFS_MAX_NAME];
