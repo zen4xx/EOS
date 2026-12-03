@@ -35,4 +35,9 @@ static inline int munmap(void *addr, size_t len) {
     return (int)eos_syscall6(17, (long)addr, (long)len, 0, 0, 0, 0);
 }
 
+static inline int mprotect(void *addr, uint64_t len, int prot)
+{
+    return (int)eos_syscall6(20, (long)addr, (long)len, (long)prot, 0, 0, 0);
+}
+
 #endif

@@ -3,6 +3,8 @@
 #include "../libc/stdlib.h"
 #include "../libc/mman.h"
 #include "../libc/stat.h"
+#include "../kernel/pmm.h"
+#include "../multitasking/mt.h"
 
 #define	ELFMAG		"\177ELF"
 #define	SELFMAG		4
@@ -13,6 +15,33 @@
 #define ET_EXEC     2
 #define ET_DYN      3
 #define EM_X86_64	62	/* AMD x86-64 */
+
+#define PT_LOAD    1
+#define PT_DYNAMIC 2
+#define DT_RELA	   7
+#define DT_RELASZ  8
+
+#define ELF64_R_TYPE(i) ((i) & 0xffffffff)
+#define ELF64_R_SYM(i)  ((i) >> 32)
+#define ELF64_R_INFO(sym, type) \
+    ((((Elf64_Xword)(sym)) << 32) + (type))
+
+
+#define R_X86_64_RELATIVE 8
+
+typedef struct {
+  signed long long d_tag;		/* entry tag value */
+  union {
+    uint64_t d_val;
+    uint64_t d_ptr;
+  } d_un;
+} Elf64_Dyn;
+
+typedef struct elf64_rela {
+  uint64_t r_offset;	/* Location at which to apply the action */
+  uint64_t r_info;	/* index and type of relocation */
+  signed long long r_addend;	/* Constant addend used to compute value */
+} Elf64_Rela;
 
 char validate_elf(void *p, size_t sz) 
 {
@@ -39,7 +68,7 @@ char validate_elf(void *p, size_t sz)
     return 0;
 }
 
-static void *map_elf(const char* path, size_t *sz)
+static void *map_elf(const char *path, size_t *sz)
 {
     int fd = open(path, O_RDONLY);
     if (fd < 0) return MAP_FAILED;
@@ -54,3 +83,158 @@ static void *map_elf(const char* path, size_t *sz)
     *sz = s.st_size;
     return p;
 }
+
+char elf_load(const char *path, int argc, char **argv)
+{
+    size_t sz;
+
+    char *elf = map_elf(path, &sz);
+    if (elf == MAP_FAILED) return -8;
+
+    Elf64_Ehdr *eh = (Elf64_Ehdr*)elf;
+
+    char is_valid = validate_elf(eh, sz);
+
+    if (is_valid != 0)
+    {
+        munmap(elf, sz);
+        return is_valid;
+    }
+
+    uint32_t e_phoff = eh->e_phoff;
+    uint16_t e_phnum = eh->e_phnum;
+    uint16_t e_phentsize = eh->e_phentsize;
+
+    Elf64_Phdr *phdrs = (Elf64_Phdr *)(elf + e_phoff);
+
+	size_t mask = PMM_PAGE_SIZE - 1;
+
+    int is_pie = (eh->e_type == ET_DYN);
+
+	uint64_t min_vaddr = -1;
+	uint64_t max_vaddr =  0;
+
+    for (int i = 0; i < e_phnum; i++) {
+       Elf64_Phdr *ph = &phdrs[i];
+
+        if (ph->p_type != PT_LOAD)
+            continue;
+
+        if (ph->p_vaddr < min_vaddr)
+            min_vaddr = ph->p_vaddr;
+
+        if (ph->p_vaddr + ph->p_memsz > max_vaddr)
+            max_vaddr = ph->p_vaddr + ph->p_memsz;
+    }
+
+	uint64_t aligned_min = min_vaddr & ~mask;
+	size_t total_size = (max_vaddr - aligned_min + mask) & ~mask;
+
+	uintptr_t load_base = 0;
+	void *reserved = NULL;
+
+    if (is_pie) {
+        reserved = mmap(NULL, total_size,
+                        PROT_NONE,
+                        MAP_PRIVATE | MAP_ANONYMOUS,
+                        -1, 0);
+        if (reserved == MAP_FAILED)
+        {
+            munmap(elf, sz);
+            return -8;
+        }
+
+        load_base = (uintptr_t)reserved - aligned_min;
+    }
+
+    for (uint16_t i = 0; i < e_phnum; i++) {
+	    Elf64_Phdr *ph = &phdrs[i];
+
+		if (ph->p_type != PT_LOAD)
+			continue;
+
+        uint64_t seg_page_vaddr = ph->p_vaddr & ~mask;
+        size_t seg_page_offset = ph->p_vaddr - seg_page_vaddr;
+        size_t map_size = (seg_page_offset + ph->p_memsz + mask) & ~mask;
+
+        void *target = (void *)(load_base + seg_page_vaddr);
+        void *seg = mmap(target, map_size,
+                 PROT_READ | PROT_WRITE,
+                 MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED,
+                 -1, 0);
+
+        if (seg == MAP_FAILED)
+        {
+            munmap(elf, sz);
+            munmap(reserved, total_size);
+            return -8;
+        }
+
+        if (ph->p_filesz > 0) {
+            memcpy((uint8_t *)seg + seg_page_offset,
+                   (uint8_t *)elf + ph->p_offset,
+                   ph->p_filesz);
+        }
+
+    	int mem_protect = 0;
+
+		if (ph->p_flags & 4) // PF_R
+			mem_protect = mem_protect | PROT_READ;
+		if (ph->p_flags & 2) // PF_W
+			mem_protect = mem_protect | PROT_WRITE;
+		if (ph->p_flags & 1) // PF_X
+			mem_protect = mem_protect | PROT_EXEC;
+
+        if (mprotect(seg, map_size, mem_protect) != 0) {
+            munmap(elf, sz);
+            munmap(reserved, total_size);
+            return -11;
+        }
+	}
+
+    //relocation logic
+    if (is_pie) {
+        Elf64_Dyn *dyn = NULL;
+        for (int i = 0; i < e_phnum; i++) {
+            if (phdrs[i].p_type == PT_DYNAMIC) {
+                dyn = (Elf64_Dyn *)(load_base + phdrs[i].p_vaddr);
+                break;
+            }
+        }
+        if (!dyn)
+        {
+            munmap(elf, sz);
+            munmap(reserved, total_size);
+            return -9; //pt without dynamic
+        }
+
+        Elf64_Rela *rela = NULL;
+        size_t rela_sz = 0;
+
+        for (Elf64_Dyn *d = dyn; d->d_tag != 0; d++) {
+            if (d->d_tag == DT_RELA)
+                rela = (Elf64_Rela *)(load_base + d->d_un.d_ptr);
+            else if (d->d_tag == DT_RELASZ)
+                rela_sz = d->d_un.d_val;
+        }
+
+        for (size_t i = 0; i < rela_sz / sizeof(Elf64_Rela); i++) {
+            Elf64_Rela *r = &rela[i];
+            if (ELF64_R_TYPE(r->r_info) == R_X86_64_RELATIVE) {
+                *(uint64_t*)(load_base + r->r_offset) = load_base + r->r_addend;
+            } else {
+                munmap(elf, sz);
+                munmap(reserved, total_size);
+                return -10; //unsupported relocation
+            }
+        }
+    }
+
+    uint64_t entry = load_base + eh->e_entry;
+
+    task_create((void*)entry, argc, argv, 1, 1);
+
+    return 0;
+}
+
+// thanks to realcathode

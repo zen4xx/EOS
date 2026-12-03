@@ -11,6 +11,7 @@
 #define MAP_FAILED ((void *)(uint64_t)-1)
 
 void *sys_mmap(void *addr, uint64_t length, int prot, int flags, int fd, uint64_t offset);
-int   sys_munmap(void *addr, uint64_t length);
+int sys_munmap(void *addr, uint64_t length);
+int sys_mprotect(void *addr, uint64_t len, int prot);
 
 #endif

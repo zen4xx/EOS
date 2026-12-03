@@ -70,11 +70,16 @@ u64 syscall_handler(u64* regs) {
 
     case SYSCALL_MMAP:
         return (u64)sys_mmap((void *)a1, a2, (int)a3, (int)a4, (int)a5, a6);
+    
     case SYSCALL_MUNMAP:
         return (u64)sys_munmap((void *)a1, a2);
 
+    case SYSCALL_MPROTECT:
+        return (u64)sys_mprotect((void *)a1, a2, (int)a3);
+
     case SYSCALL_FSTAT:
         return (u64)sys_fstat((int)a1, (struct stat *)a2);
+
     case SYSCALL_STAT:
         return (u64)sys_stat((const char *)a1, (struct stat *)a2);
 

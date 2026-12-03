@@ -47,6 +47,7 @@ typedef struct
     uint64_t sh_entsize;
 } Elf64_Shdr; // Section header
 
-#endif
+char elf_load(const char *path, int argc, char **argv);
 
+#endif
 // P.S thanks to https://gist.github.com/x0nu11byt3/bcb35c3de461e5fb66173071a2379779

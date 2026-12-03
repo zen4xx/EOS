@@ -11,6 +11,7 @@
 #include "../fs/vfs.h"
 #include "../fs/pipe.h"
 #include "../syscall/syscall.h"
+#include "../elf/elf.h"
 
 #define TASK_STACK_SIZE 4096
 
@@ -300,8 +301,15 @@ void exec(char *cmd)
     for (int i = 0; i < nst; i++) {
         c[i] = resolve(st[i].argv[0]);
         if (!c[i]) {
-            print("unknown command: "); print(st[i].argv[0]); print("\n");
-            free(st); goto out;
+            char res = elf_load(st[i].argv[0], st[i].argc, st[i].argv);
+            if (res != 0)
+            {
+                char res_s[10]; // TODO: elf err code 
+                itoa(res, res_s);
+                print(res_s);
+                print("\nunknown command: "); print(st[i].argv[0]); print("\n");
+                free(st); goto out;
+            }
         }
     }
 

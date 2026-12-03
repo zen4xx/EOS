@@ -118,6 +118,17 @@ void irq_set_mask(u8 irq, u8 masked) {
     port_byte_out(port, cur);
 }
 
+static void print_hex64(uint64_t v) {
+    char buf[19];
+    buf[0] = '0'; buf[1] = 'x';
+    for (int i = 0; i < 16; i++) {
+        unsigned n = (v >> ((15 - i) * 4)) & 0xF;
+        buf[2 + i] = n < 10 ? '0' + n : 'a' + (n - 10);
+    }
+    buf[18] = '\0';
+    krnl_print(buf);
+}
+
 void isr_handler(registers_t* reg) {
     if (reg->int_no <= 31) {
         krnl_print("Exception: ");
@@ -135,11 +146,11 @@ void isr_handler(registers_t* reg) {
         }
         
         krnl_print(")\n");
-        krnl_print("RIP: 0x");
-        itoa((int)(reg->rip >> 32), s);
-        krnl_print(s);
-        itoa((int)(reg->rip & 0xFFFFFFFF), s);
-        krnl_print(s);
+        uint64_t cr2; asm volatile("mov %%cr2, %0" : "=r"(cr2));
+        krnl_print("RIP="); print_hex64(reg->rip);
+        krnl_print("\nCS=");  print_hex64(reg->cs);
+        krnl_print("\nRSP="); print_hex64(reg->rsp);
+        krnl_print("\nCR2="); print_hex64(cr2);
         krnl_print("\n");
     }
     
