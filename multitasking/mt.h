@@ -7,7 +7,7 @@
 extern volatile char _is_current_task_foreground;
 
 int task_create(void (*entry)(int, char **), int argc, char** argv, char is_foreground, char is_user_space);
-int task_create_ex(void (*entry)(int, char**), int argc, char** argv, uint64_t stack_size, char is_foreground, char is_user_space, vfs_file_t *fd0, vfs_file_t *fd1, vfs_file_t *fd2);
+int task_create_ex(void (*entry)(int, char**), int argc, char** argv, uint64_t stack_size, char is_foreground, char is_user_space, vfs_file_t *fd0, vfs_file_t *fd1, vfs_file_t *fd2, uint64_t image_base, uint64_t image_size);
 
 void start_first_task(void);
 void yield(void);

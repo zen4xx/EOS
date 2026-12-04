@@ -84,10 +84,16 @@ static void *map_elf(const char *path, size_t *sz)
     return p;
 }
 
-char elf_load(const char *path, int argc, char **argv)
+char elf_load(const char *path, elf_image_t *image)
 {
-    size_t sz;
+    if (!image)
+        return -1;
 
+    image->entry = 0;
+    image->base = 0;
+    image->size = 0;
+
+    size_t sz;
     char *elf = map_elf(path, &sz);
     if (elf == MAP_FAILED) return -8;
 
@@ -166,10 +172,11 @@ char elf_load(const char *path, int argc, char **argv)
         if (seg == MAP_FAILED)
         {
             munmap(elf, sz);
-            munmap(reserved, total_size);
+            if (is_pie)
+                munmap(reserved, total_size);
             return -8;
         }
-
+        
         if (ph->p_filesz > 0) {
             memcpy((uint8_t *)seg + seg_page_offset,
                    (uint8_t *)elf + ph->p_offset,
@@ -204,7 +211,8 @@ char elf_load(const char *path, int argc, char **argv)
         if (!dyn)
         {
             munmap(elf, sz);
-            munmap(reserved, total_size);
+            if (is_pie)
+                munmap(reserved, total_size);
             return -9; //pt without dynamic
         }
 
@@ -224,15 +232,21 @@ char elf_load(const char *path, int argc, char **argv)
                 *(uint64_t*)(load_base + r->r_offset) = load_base + r->r_addend;
             } else {
                 munmap(elf, sz);
-                munmap(reserved, total_size);
+                if (is_pie)
+                    munmap(reserved, total_size);
                 return -10; //unsupported relocation
             }
         }
     }
 
     uint64_t entry = load_base + eh->e_entry;
+    image->entry = entry;
+    image->base = load_base + aligned_min;
+    image->size = total_size;
 
-    task_create((void*)entry, argc, argv, 1, 1);
+    munmap(elf, sz);
+    if (is_pie)
+        munmap(reserved, total_size);
 
     return 0;
 }

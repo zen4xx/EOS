@@ -4,6 +4,7 @@
 #include "../libc/string.h"
 #include "../libc/stdint.h"
 #include "../cpu/gdt.h"
+#include "../kernel/mmap.h"
 
 #define MAX_TASKS        16
 #define TASK_STACK_SIZE  4096
@@ -41,6 +42,13 @@ struct task {
     char state;
     char is_fg;
 };
+
+typedef struct {
+    uint64_t base;
+    uint64_t size;
+} task_image_t;
+
+static task_image_t task_images[MAX_TASKS];
 
 struct irq_frame {
     uint64_t r15, r14, r13, r12, r11, r10, r9, r8;  // offsets 0-56
@@ -161,7 +169,7 @@ void task_exit(void)
     for (;;) asm volatile("cli; hlt");
 }
 
-int task_create_ex(void (*entry)(int, char**), int argc, char** argv, uint64_t stack_size, char is_foreground, char is_user_space, vfs_file_t *fd0, vfs_file_t *fd1, vfs_file_t *fd2)
+int task_create_ex(void (*entry)(int, char**), int argc, char** argv, uint64_t stack_size, char is_foreground, char is_user_space, vfs_file_t *fd0, vfs_file_t *fd1, vfs_file_t *fd2, uint64_t image_base, uint64_t image_size)
 {
     if (entry == 0) return -1;
 
@@ -276,6 +284,8 @@ argv_fail:
     
     f->rflags = 0x202; 
     
+    task_images[i].base = image_base;
+    task_images[i].size = image_size;
 
     tasks[i].kernel_rsp = (uint64_t)f;
     tasks[i].kernel_stack_top = ktop;
@@ -302,7 +312,7 @@ argv_fail:
 
 int task_create(void (*entry)(int, char**), int argc, char** argv, char is_foreground, char is_user_space)
 {
-    return task_create_ex(entry, argc, argv, TASK_STACK_SIZE, is_foreground, is_user_space, NULL, NULL, NULL);
+    return task_create_ex(entry, argc, argv, TASK_STACK_SIZE, is_foreground, is_user_space, NULL, NULL, NULL, 0, 0);
 }
 
 void task_reap(void)
@@ -341,6 +351,18 @@ void task_reap(void)
                 }
                 free(tasks[i].argv);
             }
+
+            if (task_images[i].size) {
+                int result = sys_munmap((void*)task_images[i].base, task_images[i].size);
+
+                if (result != 0) {
+                    exit_critical(flags);
+                    return;
+                }
+
+                task_images[i].base = 0;
+                task_images[i].size = 0;
+            }
         }
     }
 
@@ -361,6 +383,7 @@ void start_first_task(void) {
 
     current_task = first;
     tasks[first].state = TASK_RUNNING;
+    tss_set_kernel_stack(tasks[first].kernel_stack_top);
     scheduler_enabled = 1;
 
     start_task(tasks[first].kernel_rsp);

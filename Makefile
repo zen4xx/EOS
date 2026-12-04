@@ -20,7 +20,7 @@ OBJ       = $(C_SOURCES:.c=.o) cpu/interrupts.o multitasking/mt_asm.o cpu/gdt_fl
 CC      = x86_64-elf-gcc
 LD      = x86_64-elf-ld
 OBJCOPY = x86_64-elf-objcopy
-GDB     = x86_64-elf-gdb
+GDB     = gdb
 
 # 64-bit specific CFLAGS
 CFLAGS  = -m64 -g -Wall -ffreestanding -nostdlib -fno-builtin \
@@ -87,10 +87,11 @@ run: eos.img $(EXT2_IMG)
 
 debug: eos.img kernel.elf
 	qemu-system-x86_64 -s -S \
-		-drive file=eos.img,format=raw,if=none,id=boot \
+		-drive file=eos.img,format=raw,if=floppy \
+		-drive file=$(EXT2_IMG),format=raw,if=none,id=ext2disk \
 		-device ahci,id=ahci \
-		-device ide-hd,drive=boot,bus=ahci.0 \
-		-boot c -m 512 &
+		-device ide-hd,drive=ext2disk,bus=ahci.0 \
+		-boot a &
 	$(GDB) -ex "target remote localhost:1234" -ex "symbol-file kernel.elf"
 
 clean:

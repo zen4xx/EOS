@@ -298,10 +298,11 @@ void exec(char *cmd)
     }
 
     const command_t *c[MAX_STAGES];
+    elf_image_t images[MAX_STAGES] = {0};
     for (int i = 0; i < nst; i++) {
         c[i] = resolve(st[i].argv[0]);
         if (!c[i]) {
-            char res = elf_load(st[i].argv[0], st[i].argc, st[i].argv);
+            char res = elf_load(st[i].argv[0], &images[i]);
             if (res != 0)
             {
                 char res_s[10]; // TODO: elf err code 
@@ -341,10 +342,27 @@ void exec(char *cmd)
         if (i > 0     && fd0 != pr[i - 1]) vfs_close(pr[i - 1]);
         if (i < nst - 1 && fd1 != pw[i])   vfs_close(pw[i]);
 
-        if (st[i].argc > 1)
-            ids[i] = task_create_ex(c[i]->fn, st[i].argc, st[i].argv, TASK_STACK_SIZE, 1, 1, fd0, fd1, NULL);
-        else
-            ids[i] = task_create_ex(c[i]->fn, 0, 0, TASK_STACK_SIZE, 1, 1, fd0, fd1, NULL);
+        cmd_fn_t fn;
+        int argc;
+        char **argv;
+
+        if (c[i]) {
+            fn = c[i]->fn;
+            argc = st[i].argc > 1 ? st[i].argc : 0;
+            argv = st[i].argc > 1 ? st[i].argv : NULL;
+            ids[i] = task_create_ex(fn, argc, argv, TASK_STACK_SIZE, 1, 1, fd0, fd1, NULL, 0, 0);
+        } else {
+            fn = (cmd_fn_t)images[i].entry;
+            argc = st[i].argc;
+            argv = st[i].argv;
+            ids[i] = task_create_ex(fn, argc, argv, TASK_STACK_SIZE, 1, 1, fd0, fd1, NULL, images[i].base, images[i].size);
+            if (ids[i] >= 0)
+            {
+                images[i].base = 0;
+                images[i].size = 0;
+            }
+        }
+
 
         if (ids[i] < 0) {
             if (i > 0     && fd0 == pr[i - 1]) vfs_close(pr[i - 1]);
