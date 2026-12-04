@@ -109,7 +109,7 @@ char elf_load(const char *path, elf_image_t *image)
 
     uint32_t e_phoff = eh->e_phoff;
     uint16_t e_phnum = eh->e_phnum;
-    uint16_t e_phentsize = eh->e_phentsize;
+    //uint16_t e_phentsize = eh->e_phentsize;
 
     Elf64_Phdr *phdrs = (Elf64_Phdr *)(elf + e_phoff);
 
