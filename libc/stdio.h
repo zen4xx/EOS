@@ -6,5 +6,6 @@
 void print(const char* msg);
 //void printf();
 char getc();
+void clear();
 
 #endif

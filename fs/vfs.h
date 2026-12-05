@@ -13,12 +13,6 @@
 #define VFS_FLAG_MOUNTPOINT 0x04
 #define VFS_FLAG_DEVICE     0x08
 
-#define O_CREAT      0x0100
-#define O_TRUNC      0x0200
-#define O_APPEND     0x0400
-#define O_EXCL       0x0800
-#define O_DIRECTORY  0x1000
-
 typedef struct {
     char name[VFS_MAX_NAME];
     uint32_t inode;

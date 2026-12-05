@@ -1,0 +1,1 @@
+void ete(int argc, char **argv); //eos text editor

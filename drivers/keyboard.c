@@ -1,5 +1,6 @@
 #include "keyboard.h"
 #include "screen.h"
+#include "../multitasking/mt.h"
 
 #define KBD_DATA   0x60
 #define KBD_STATUS 0x64
@@ -11,6 +12,7 @@ static volatile uint32_t head, tail;
 
 #define SCAN_MAX 57
 static int shift_pressed = 0;
+static int ctrl_pressed = 0;
 static int extended = 0;
 
 char scan_ascii_map[SCAN_MAX + 1] = {
@@ -57,15 +59,25 @@ static void keyboard_callback(registers_t* regs) {
     if (scancode == 0xE0) { extended = 1; return; }
     if (extended)         { extended = 0; return; }
 
-    if (scancode == 0x2A || scancode == 0x36) {
+    if (scancode == 0x2A || scancode == 0x36) 
         shift_pressed = 1;
-    } else if (scancode == 0xAA || scancode == 0xB6) {
+    else if (scancode == 0xAA || scancode == 0xB6) 
         shift_pressed = 0;
-    } else if (scancode <= SCAN_MAX) {
+    else if (scancode == 0x1D)
+        ctrl_pressed = 1;
+    else if (scancode == 0x9D) 
+        ctrl_pressed = 0;  
+    else if (scancode <= SCAN_MAX) {
         char ch = shift_pressed ? scan_ascii_shift_map[scancode]
                                 : scan_ascii_map[scancode];
 
-        buf[head++ % KBD_BUF] = ch;
+        if (ch == 'c' && ctrl_pressed == 1)
+        {
+            krnl_print("^C");
+            task_kill_fg();
+        }
+        else
+            buf[head++ % KBD_BUF] = ch;
     }
 }
 

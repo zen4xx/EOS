@@ -59,6 +59,7 @@ struct irq_frame {
 static struct task tasks[MAX_TASKS];
 static volatile int current_task = -1;
 static volatile int num_fg_task = 0;
+static volatile char kill_fg;
 volatile int scheduler_enabled = 0;
 
 extern void task_start(void);
@@ -321,8 +322,22 @@ void task_reap(void)
 
     for (int i = 0; i < MAX_TASKS; i++) {
         if (i == current_task) continue;
-        
-        if (tasks[i].state == TASK_DEAD) {
+
+        if (tasks[i].state == TASK_DEAD)
+            goto kill;
+
+        if (kill_fg && tasks[i].is_fg)
+        {
+            _is_current_task_foreground = 0;
+            --num_fg_task;
+            kill_fg = 0;
+            goto kill;
+        }
+
+        continue; // if task shoudnt kill then just continue
+
+        kill:
+        {
             if (tasks[i].kernel_stack) {
                 TASK_FREE(tasks[i].kernel_stack);
                 tasks[i].kernel_stack = 0;
@@ -408,4 +423,36 @@ void task_wait(int id)
 {
     while (!task_finished(id))
         yield();
+}
+
+void task_kill(int id)
+{
+    asm volatile("cli" ::: "memory");
+
+    if (id >= 0) {
+        struct task *t = &tasks[id];
+
+        if (t->table) {
+            for (int i = 0; i < t->table->max_fd; i++)
+                fd_close(t->table, i);
+            fd_table_free(t->table);
+            t->table = NULL;
+        }
+
+        t->state = TASK_DEAD;
+        if (t->is_fg == 1) {
+            t->is_fg = 0;
+            _is_current_task_foreground = 0;
+            --num_fg_task;
+        }
+    }
+
+    asm volatile("int $0x30" ::: "memory");
+    for (;;) asm volatile("cli; hlt");
+}
+
+void task_kill_fg()
+{
+    if (num_fg_task > 0)
+        kill_fg = 1;
 }

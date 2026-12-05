@@ -12,7 +12,7 @@
 #define REG_SCREEN_DATA 0x3d5 
 
 // kernel api
-void clear(void);
+void sys_clear(void);
 void krnl_print_at(const char *msg, int col, int row, uint8_t color);
 void krnl_print(const char *msg);
 size_t print_char(char c, int col, int row, uint8_t attr); 

@@ -12,6 +12,7 @@
 #include "../fs/pipe.h"
 #include "../syscall/syscall.h"
 #include "../elf/elf.h"
+#include "../kernel_progs/ete.h"
 
 #define TASK_STACK_SIZE 4096
 
@@ -54,8 +55,9 @@ static const command_t commands[] = {
     { "shutdown", cmd_shutdown, "power off" },
     { "reboot",   cmd_reboot,   "reboot" },
     { "ls",       cmd_ls,       "list directory" },
-    { "cat",      cmd_cat,      "print files" },
-    { "test",     cmd_test,     "run test task" },
+    { "cat",     cmd_cat,      "print files" },
+    { "test",    cmd_test,     "run test task" },
+    { "ete",     ete,          "eos text editor" },
 };
 
 #define NCOMMANDS (sizeof(commands) / sizeof(commands[0]))
@@ -321,7 +323,7 @@ void exec(char *cmd)
             }
             else
             {
-                print("\nunknown command: "); print(st[i].argv[0]); print("\n");
+                print("unknown command: "); print(st[i].argv[0]); print("\n");
                 free(st); goto out;
             }
         }

@@ -22,7 +22,7 @@ void kernel_main() {
     gdt_init();
     tss_init();
 
-	clear();
+	sys_clear();
 
     isr_install();
     irq_install();

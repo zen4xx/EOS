@@ -32,14 +32,20 @@ struct stat {
     uint64_t st_blocks;
 };
 
-long eos_syscall6(long n, long a1, long a2, long a3,
-                  long a4, long a5, long a6);
+static inline long eos_syscall2(long n, long a1, long a2) {
+    long ret;
+    __asm__ volatile("int $0x80"
+        : "=a"(ret)
+        : "a"(n), "D"(a1), "S"(a2)
+        : "memory");
+    return ret;
+}
 
 static inline int fstat(int fd, struct stat *st) {
-    return (int)eos_syscall6(18, fd, (long)st, 0, 0, 0, 0);
+    return (int)eos_syscall2(18, fd, (long)st);
 }
 static inline int stat(const char *path, struct stat *st) {
-    return (int)eos_syscall6(19, (long)path, (long)st, 0, 0, 0, 0);
+    return (int)eos_syscall2(19, (long)path, (long)st);
 }
 
 #endif

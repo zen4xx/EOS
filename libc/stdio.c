@@ -12,3 +12,13 @@ char getc(void) {
     read(0, &buf, 1);
     return buf;
 }
+
+void clear()
+{
+    register uint64_t rax __asm__("rax") = 31;
+
+    __asm__ volatile (
+        "int $0x80"
+        : "+a"(rax)
+    );
+}

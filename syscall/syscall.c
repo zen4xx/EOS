@@ -99,7 +99,7 @@ u64 syscall_handler(u64* regs) {
         return (u64)get_total_allocated_size();
 
     case SYSCALL_CLEAR:
-        clear();
+        sys_clear();
         return 0;
 
     case SYSCALL_POWER_OFF:

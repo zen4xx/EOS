@@ -95,7 +95,7 @@ void set_cursor_offset(size_t offset) {
     port_byte_out(REG_SCREEN_DATA, (uint8_t)(cursor_pos & 0xff));
 }
 
-void clear(void) {
+void sys_clear(void) {
     size_t screen_size = MAX_COLS * MAX_ROWS;
     volatile uint8_t *screen = VIDEO_ADDRESS;
 
