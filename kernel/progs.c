@@ -88,7 +88,7 @@ static void cmd_help(int argc, char **argv)
         print(commands[i].desc);
         print("\n");
     }
-    print("operators: |  <  >  >>\n");
+    print("operators: |  <  >  >> ./\n");
 }
 
 static void cmd_clear(int argc, char **argv)
@@ -302,12 +302,25 @@ void exec(char *cmd)
     for (int i = 0; i < nst; i++) {
         c[i] = resolve(st[i].argv[0]);
         if (!c[i]) {
-            char res = elf_load(st[i].argv[0], &images[i]);
-            if (res != 0)
+            if (st[i].argv[0][0] == '.' && st[i].argv[0][1] == '/')
             {
-                char res_s[10]; // TODO: elf err code 
-                itoa(res, res_s);
-                print(res_s);
+                char res = elf_load(st[i].argv[0] + 2, &images[i]);
+                if (res != 0)
+                {
+                    print("failed to run \"");
+                    print(st[i].argv[0] + 2);
+                    print("\" with code: ");
+                    char res_s[10], code_val[25];
+                    itoa(res, res_s);
+                    print(res_s);
+                    print(" (");
+                    elf_resolve_err(res, code_val, 25);
+                    print(code_val);
+                    print(")\n");
+                }
+            }
+            else
+            {
                 print("\nunknown command: "); print(st[i].argv[0]); print("\n");
                 free(st); goto out;
             }

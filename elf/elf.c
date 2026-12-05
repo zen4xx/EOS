@@ -87,7 +87,7 @@ static void *map_elf(const char *path, size_t *sz)
 char elf_load(const char *path, elf_image_t *image)
 {
     if (!image)
-        return -1;
+        return -7;
 
     image->entry = 0;
     image->base = 0;
@@ -195,7 +195,7 @@ char elf_load(const char *path, elf_image_t *image)
         if (mprotect(seg, map_size, mem_protect) != 0) {
             munmap(elf, sz);
             munmap(reserved, total_size);
-            return -11;
+            return -11; // mprotect failed
         }
 	}
 
@@ -249,6 +249,49 @@ char elf_load(const char *path, elf_image_t *image)
         munmap(reserved, total_size);
 
     return 0;
+}
+
+void elf_resolve_err(char code, char *str, size_t len)
+{
+    switch (code)
+    {
+        case -1:
+            memcpy(str, "too small", len);
+            return;
+        case -2:
+            memcpy(str, "invalid magic", len);
+            return;
+        case -3:
+            memcpy(str, "not a 64 bit elf", len);
+            return;
+        case -4:
+            memcpy(str, "unsupported endian", len);
+            return;
+        case -5:
+            memcpy(str, "not a valid elf", len);
+            return;
+        case -6:
+            memcpy(str, "invalid architecture", len);
+            return;
+        case -7:
+            memcpy(str, "image ptr cant be null", len);
+            return;
+        case -8:
+            memcpy(str, "map failed", len);
+            return;
+        case -9:
+            memcpy(str, "pt without dynamic", len);
+            return;
+        case -10:
+            memcpy(str, "unsupported relocation", len);
+            return;
+        case -11:
+            memcpy(str, "mprotect failed", len);
+            return;
+        case 0:
+            memcpy(str, "elf loaded successfully", len);
+            return;
+    }
 }
 
 // thanks to realcathode

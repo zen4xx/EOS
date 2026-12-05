@@ -54,6 +54,7 @@ typedef struct {
 } elf_image_t;
 
 char elf_load(const char *path, elf_image_t *image);
+void elf_resolve_err(char code, char* str, size_t len);
 
 #endif
 // P.S thanks to https://gist.github.com/x0nu11byt3/bcb35c3de461e5fb66173071a2379779
