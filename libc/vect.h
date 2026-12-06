@@ -15,6 +15,8 @@ void vect_init(vect_t *vect, size_t chunk_size);
 void vect_push(vect_t *vect, void* pElem);
 void vect_delete(vect_t *vect);
 void vect_clear(vect_t *vect);
+void vect_realloc(vect_t *vect, size_t size);
+void vect_set_size(vect_t *vect, size_t size);
 
 static inline void* vect_get(const vect_t *vect, size_t index)
 {

@@ -7,8 +7,8 @@ void print(const char* msg) {
     write(1, msg, strlen(msg)); // write to stdout
 }
 
-char getc(void) {
-    char buf;
+int getchar(void) {
+    int buf;
     read(0, &buf, 1);
     return buf;
 }

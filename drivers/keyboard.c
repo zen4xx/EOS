@@ -6,8 +6,10 @@
 #define KBD_STATUS 0x64
 #define KBD_CMD    0x64
 
+#define EOF -1
+
 #define KBD_BUF 128
-static volatile char buf[KBD_BUF];
+static volatile int buf[KBD_BUF];
 static volatile uint32_t head, tail;
 
 #define SCAN_MAX 57
@@ -71,6 +73,10 @@ static void keyboard_callback(registers_t* regs) {
         char ch = shift_pressed ? scan_ascii_shift_map[scancode]
                                 : scan_ascii_map[scancode];
 
+        if (ch == 'd' && ctrl_pressed == 1)
+        {
+            ch = EOF;
+        }
         if (ch == 'c' && ctrl_pressed == 1)
         {
             krnl_print("^C");
@@ -83,9 +89,9 @@ static void keyboard_callback(registers_t* regs) {
 
 int kbd_getchar(void) {
     if (head != tail)
-        return (unsigned char)buf[tail++ % KBD_BUF];
+        return buf[tail++ % KBD_BUF];
     else
-        return -1;
+        return -2; // wait for char
 }
 
 void init_keyboard(void) {

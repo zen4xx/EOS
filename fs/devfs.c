@@ -8,6 +8,8 @@
 #include "../kernel/kernel.h"
 #include "../multitasking/mt.h"
 
+#define EOF -1
+
 typedef struct devfs_entry {
     vfs_node_t *node;
     struct devfs_entry *next;
@@ -102,7 +104,11 @@ static int console_write(vfs_node_t *n, uint64_t off, uint32_t sz, const void *b
     (void)n; (void)off;
     const char *s = b;
     for (uint32_t i = 0; i < sz; i++)
+    {
+        if (s[i] == '\0' || s[i] == EOF)
+            break;
         print_char(s[i], -1, -1, 0x0f);
+    }
 
     last_console_offset = get_cursor_offset();
 
@@ -122,7 +128,7 @@ static int kbd_read(vfs_node_t *n, uint64_t off, uint32_t sz, void *b)
         return 0;
 
     int c;
-    while ((c = kbd_getchar()) < 0)
+    while ((c = kbd_getchar()) == -2) // -2 is wait for char
         yield();
 
     if (c != '\b')
@@ -130,7 +136,7 @@ static int kbd_read(vfs_node_t *n, uint64_t off, uint32_t sz, void *b)
     else if(c == '\b' && get_cursor_offset() > last_console_offset)
         print_char(c, -1, -1, 0x0f);
 
-    ((char *)b)[0] = (char)c;
+    ((int *)b)[0] = (int)c;
     return 1;
 }
 

@@ -1,6 +1,8 @@
 #include "../libc/stdlib.h"
 #include "../libc/stdio.h"
 #include "../libc/stat.h"
+#include "../libc/vect.h"
+#include "../libc/string.h"
 #include "ete.h"
 
 void ete(int argc, char **argv)
@@ -11,7 +13,7 @@ void ete(int argc, char **argv)
         return;
     }
 
-    int fd = open(argv[1], O_RDWR | O_CREAT);
+    int fd = open(argv[1], O_RDONLY | O_CREAT);
     if (fd < 0)
     {
         print("failed to open ");
@@ -27,28 +29,66 @@ void ete(int argc, char **argv)
         return;
     }
 
-    char* buf = malloc(st.st_size);
 
-    if (buf == NULL)
+    vect_t buf;
+    vect_init(&buf, sizeof(char)); //vect with chars is just a dynamic string
+    vect_realloc(&buf, st.st_size);
+
+    if (buf.arr == NULL)
     {
         print("malloc failed\n");
         close(fd);
         return;
     }
 
-    int bytes = read(fd, buf, st.st_size);
+    int bytes = read(fd, buf.arr, st.st_size);
     if (bytes < 0)
     {
         print("failed to read\n");
         close(fd);
-        free(buf);
+        vect_delete(&buf);
         return;
     }
 
+    close(fd);
+
+    vect_set_size(&buf, bytes);
+
     clear();
 
-    print(buf);
+    print(buf.arr);
 
-    free(buf);
+    int c = 0;
+    while ((c = getchar()) != EOF)
+    {
+        if (c == '\b' && buf.size > 0)
+        {
+            ((char*)(buf.arr))[buf.size - 1] = '\0';
+            --buf.size;
+        }
+        else
+            vect_push(&buf, (void*)&c);
+        clear();
+        print(buf.arr);
+    }
+
+    fd = open(argv[1], O_WRONLY | O_TRUNC);
+    bytes = write(fd, buf.arr, vect_get_size(&buf));
+    clear();
+    
+    if (bytes < 0)
+    {
+        print("failed to write\n");
+    }
+    else 
+    {
+        print("writed: ");
+        char str[10];
+        itoa(bytes, str);
+        print(str);
+        print(" bytes\n");
+    }
+
+    vect_delete(&buf);
     close(fd);
 }

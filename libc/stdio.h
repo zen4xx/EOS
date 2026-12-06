@@ -3,9 +3,11 @@
 
 #include "stddef.h"
 
+#define EOF -1
+
 void print(const char* msg);
 //void printf();
-char getc();
+int getchar();
 void clear();
 
 #endif

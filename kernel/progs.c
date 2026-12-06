@@ -209,7 +209,7 @@ static void cmd_test(int argc, char **argv)
     }
     print("Enter your name: ");
     char str[64]; int i = 0, c;
-    while ((c = getc()) != '\n' && c >= 0){
+    while ((c = getchar()) != '\n' && c >= 0){
         if (i < (int)sizeof(str) - 1) str[i++] = (char)c;
     }
     str[i] = '\0';
@@ -424,7 +424,7 @@ void shell(int argc, char **argv)
         char str[INPUT_BUF_SIZE];
         int i = 0, c = '0';
         while (c != '\n') {
-            c = getc();
+            c = getchar();
             if (c != '\b') str[i++] = (char)c;
             else // backspace
             {

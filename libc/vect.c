@@ -43,3 +43,19 @@ void vect_clear(vect_t *vect)
     vect->capacity = 2;
     vect->arr = malloc(vect->capacity * vect->chunk_size);
 }
+
+void vect_realloc(vect_t *vect, size_t size)
+{
+    size_t new_cap = size;
+    void* new_arr = (void*)malloc(new_cap * vect->chunk_size);
+    memcpy(new_arr, vect->arr, vect->size * vect->chunk_size);
+    free(vect->arr);
+    vect->arr = new_arr;
+    vect->capacity = new_cap;
+}
+
+void vect_set_size(vect_t *vect, size_t size)
+{
+    if (size <= vect->capacity)
+        vect->size = size;
+}
