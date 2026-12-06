@@ -19,6 +19,7 @@ void ete(int argc, char **argv)
         print("failed to open ");
         print(argv[1]);
         print("\n");
+        return;
     }
 
     struct stat st;
@@ -29,14 +30,14 @@ void ete(int argc, char **argv)
         return;
     }
 
-
     vect_t buf;
     vect_init(&buf, sizeof(char)); //vect with chars is just a dynamic string
-    vect_realloc(&buf, st.st_size);
+    if (st.st_size > 0)
+        vect_realloc(&buf, st.st_size);
 
     if (buf.arr == NULL)
     {
-        print("malloc failed\n");
+        print("vect realloc failed\n");
         close(fd);
         return;
     }
@@ -69,10 +70,20 @@ void ete(int argc, char **argv)
         else
             vect_push(&buf, (void*)&c);
         clear();
-        print(buf.arr);
+         // cant do this with print because print is printing characters up '\0' and there is no '\0'
+         // so instead of adding this character it is be better if it's printed by number of characters
+        write(1, buf.arr, buf.size);
     }
 
     fd = open(argv[1], O_WRONLY | O_TRUNC);
+    if (fd < 0)
+    {
+        print("failed to open file for write\n");
+        vect_delete(&buf);
+        close(fd);
+        return;
+    }
+
     bytes = write(fd, buf.arr, vect_get_size(&buf));
     clear();
     
