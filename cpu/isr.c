@@ -2,8 +2,10 @@
 #include "../drivers/screen.h"
 #include "../libc/string.h"
 #include "../drivers/ports.h"
+#include "gdt.h"
 #include "timer.h"
 #include "../drivers/keyboard.h"
+#include "../multitasking/mt.h"
 
 static isr_t interrupt_handlers[256];
 
@@ -152,12 +154,25 @@ void isr_handler(registers_t* reg) {
         krnl_print("\nRSP="); print_hex64(reg->rsp);
         krnl_print("\nCR2="); print_hex64(cr2);
         krnl_print("\n");
+
+        if (reg->cs == USER_CS)
+        {
+            krnl_print("Killing the current program with PID: \n");
+            char str[10];
+            itoa(get_current_task(), str);
+            krnl_print(str);
+            krnl_print("\n");
+            task_kill(get_current_task()); // when interrupts received from a ring 3 task, the mt scheduler saves the last running program as the current task
+        }
     }
     
     /* Halt on fatal exceptions */
     if (reg->int_no == 8 || reg->int_no == 13 || reg->int_no == 14) {
-        krnl_print("Fatal exception, halting.\n");
-        asm volatile("cli; hlt");
+        if (reg->cs != USER_CS)
+        {
+            krnl_print("Fatal exception, halting.\n");
+            asm volatile("cli; hlt");
+        }
     }
 }
 

@@ -16,7 +16,8 @@ void task_reap(void);
 int  task_finished(int id);
 void task_wait(int id);
 void task_kill(int id);
-void task_kill_fg();
+void task_kill_fg(void);
+int  get_current_task(void);
 
 fd_table_t* get_current_fd_table();
 

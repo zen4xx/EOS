@@ -451,8 +451,13 @@ void task_kill(int id)
     for (;;) asm volatile("cli; hlt");
 }
 
-void task_kill_fg()
+void task_kill_fg(void)
 {
     if (num_fg_task > 0)
         kill_fg = 1;
+}
+
+int get_current_task(void)
+{
+    return current_task;
 }
