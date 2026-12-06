@@ -425,6 +425,8 @@ void shell(int argc, char **argv)
         int i = 0, c = '0';
         while (c != '\n') {
             c = getchar();
+            if (c == EOF)
+                continue;
             if (c != '\b') str[i++] = (char)c;
             else // backspace
             {

@@ -105,8 +105,6 @@ static int console_write(vfs_node_t *n, uint64_t off, uint32_t sz, const void *b
     const char *s = b;
     for (uint32_t i = 0; i < sz; i++)
     {
-        if (s[i] == '\0' || s[i] == EOF)
-            break;
         print_char(s[i], -1, -1, 0x0f);
     }
 
@@ -131,12 +129,15 @@ static int kbd_read(vfs_node_t *n, uint64_t off, uint32_t sz, void *b)
     while ((c = kbd_getchar()) == -2) // -2 is wait for char
         yield();
 
+    if (c == EOF)
+        return 0;
+
     if (c != '\b')
         print_char(c, -1, -1, 0x0f);
     else if(c == '\b' && get_cursor_offset() > last_console_offset)
         print_char(c, -1, -1, 0x0f);
 
-    ((int *)b)[0] = (int)c;
+    ((uint8_t *)b)[0] = (uint8_t)c;
     return 1;
 }
 

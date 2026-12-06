@@ -8,9 +8,10 @@ void print(const char* msg) {
 }
 
 int getchar(void) {
-    int buf;
-    read(0, &buf, 1);
-    return buf;
+    unsigned char c;
+    int n = read(0, &c, 1);
+    if (n <= 0) return EOF;
+    return c;
 }
 
 void clear()
