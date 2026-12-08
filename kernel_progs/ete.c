@@ -58,10 +58,12 @@ void ete(int argc, char **argv)
     clear();
 
     print(buf.arr);
+    char is_redacted = 0;
 
     int c = 0;
     while ((c = getchar()) != EOF)
     {
+        is_redacted = 1;
         if (c == '\b' && buf.size > 0)
         {
             ((char*)(buf.arr))[buf.size - 1] = '\0';
@@ -73,6 +75,14 @@ void ete(int argc, char **argv)
          // cant do this with print because print is printing characters up '\0' and there is no '\0'
          // so instead of adding this character it is be better if it's printed by number of characters
         write(1, buf.arr, buf.size);
+    }
+
+    if (is_redacted == 0)
+    {
+        clear();
+        vect_delete(&buf);
+        close(fd);
+        return;
     }
 
     fd = open(argv[1], O_WRONLY | O_TRUNC);
