@@ -246,7 +246,7 @@ char elf_load(const char *path, elf_image_t *image)
 
     munmap(elf, sz);
     if (is_pie)
-        munmap(reserved, total_size);
+        image->base = (uint64_t)reserved;
 
     return 0;
 }
