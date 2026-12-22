@@ -17,6 +17,8 @@
 #define TASK_ALLOC(size) malloc(size)
 #define TASK_FREE(ptr)   free(ptr)
 
+// TODO: allocate kernel_stack and other kernel stuff with kalloc instead of malloc
+
 enum {
     TASK_FREE = 0,
     TASK_READY,
