@@ -50,10 +50,10 @@ u64 syscall_handler(u64* regs) {
         return 0;
 
     case SYSCALL_MALLOC:
-        return (u64)allocate((size_t)a1);
+        return (u64)allocate((size_t)a1, 0);
 
     case SYSCALL_FREE:
-        release((void*)a1);
+        release((void*)a1, 0);
         return 0;
 
     case SYSCALL_OPEN:

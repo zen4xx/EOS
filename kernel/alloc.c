@@ -7,9 +7,13 @@
 #define ALIGNMENT 16
 #define ALIGN(size) (((size) + ALIGNMENT - 1) & ~(ALIGNMENT - 1))
 
-#define HEAP_BASE  0x40000000ULL              /* 1 GiB, virtual */
-#define HEAP_LIMIT 0x80000000ULL              /* 2 GiB, virtual */
-#define HEAP_FLAGS (PAGE_PRESENT | PAGE_WRITE | PAGE_USER)
+#define KERNEL_HEAP_BASE  0x40000000ULL       /* 1 GiB,     virtual */
+#define KERNEL_HEAP_LIMIT 0x45000000ULL       /* 1.080 GiB, virtual */
+#define KERNEL_HEAP_FLAGS (PAGE_PRESENT | PAGE_WRITE | PAGE_NX)
+
+#define HEAP_BASE  0x45000000ULL              /* 1.080 GiB, virtual */
+#define HEAP_LIMIT 0x85000000ULL              /* 2.080 GiB, virtual */
+#define HEAP_FLAGS (PAGE_PRESENT | PAGE_WRITE | PAGE_USER | PAGE_NX)
 
 #define CHUNK_PAGES 64                        /* 256 KiB default chunk */
 #define CHUNK_SIZE  ((u64)CHUNK_PAGES * PMM_PAGE_SIZE)
@@ -39,21 +43,32 @@ static u8     is_init = 0;
 static size_t total_allocated = 0;
 static size_t num_of_pages = 0;
 
-static void insert_into_free_list(Block* block) {
+// for kalloc
+static Block* kfree_list_head = NULL_PTR;
+static Chunk* kchunk_list = NULL_PTR;
+static u64    kheap_top = KERNEL_HEAP_BASE;
+static size_t knum_of_pages = 0;
+
+static void insert_into_free_list(Block* block, char is_kernel) {
     block->is_free = 1;
+    block->is_kernel = is_kernel;
     block->free_prev = NULL_PTR;
-    block->free_next = free_list_head;
-    if (free_list_head) {
-        free_list_head->free_prev = block;
+    Block** head = is_kernel ? &kfree_list_head : &free_list_head;
+    block->free_next = *head;
+    if (*head) {
+        (*head)->free_prev = block;
     }
-    free_list_head = block;
+    *head = block;
 }
 
-static void remove_from_free_list(Block* block) {
+static void remove_from_free_list(Block* block, char is_kernel) {
     if (block->free_prev) {
         block->free_prev->free_next = block->free_next;
     } else {
-        free_list_head = block->free_next;
+        if (is_kernel)
+            kfree_list_head = block->free_next;
+        else 
+            free_list_head = block->free_next;
     }
     if (block->free_next) {
         block->free_next->free_prev = block->free_prev;
@@ -62,7 +77,7 @@ static void remove_from_free_list(Block* block) {
     block->free_next = NULL_PTR;
 }
 
-static Chunk* grow_heap(size_t min_bytes) {
+static Chunk* grow_heap(size_t min_bytes, char is_kernel) {
     size_t need = ALIGN(sizeof(Chunk)) + min_bytes;
     u64 pages = CHUNK_PAGES;
     if (need > CHUNK_SIZE) {
@@ -70,25 +85,31 @@ static Chunk* grow_heap(size_t min_bytes) {
     }
     u64 bytes = pages * PMM_PAGE_SIZE;
 
-    if (heap_top + bytes > HEAP_LIMIT) {
+    u64 *top = is_kernel ? &kheap_top : &heap_top;
+    u64 limit = is_kernel ? KERNEL_HEAP_LIMIT : HEAP_LIMIT;
+    u64 flags = is_kernel ? KERNEL_HEAP_FLAGS : HEAP_FLAGS;
+
+    if (*top + bytes > limit) {
         err("Heap limit reached (1 GiB of virtual space)\n");
         return NULL_PTR;
     }
-    if (paging_alloc_map(heap_top, pages, HEAP_FLAGS) != 0) {
+    if (paging_alloc_map(*top, pages, flags) != 0) {
         err("Heap grow failed: out of physical memory\n");
         return NULL_PTR;
     }
 
-    Chunk* c = (Chunk*)heap_top;
+    Chunk* c = (Chunk*)(*top);
     c->magic = CHUNK_MAGIC;
     c->pages = (u32)pages;
     c->used_blocks = 0;
     c->pad = 0;
     c->arena_size = (size_t)(bytes - ALIGN(sizeof(Chunk)));
     c->prev = NULL_PTR;
-    c->next = chunk_list;
-    if (chunk_list) chunk_list->prev = c;
-    chunk_list = c;
+
+    Chunk** cl = is_kernel ? &kchunk_list : &chunk_list;
+    c->next = *cl;
+    if (*cl) (*cl)->prev = c;
+    *cl = c;
 
     Block* b = (Block*)((char*)c + ALIGN(sizeof(Chunk)));
     b->size = c->arena_size;
@@ -96,26 +117,37 @@ static Chunk* grow_heap(size_t min_bytes) {
     b->phys_prev = NULL_PTR;
     b->phys_next = NULL_PTR;
     b->chunk = c;
-    insert_into_free_list(b);
+    insert_into_free_list(b, is_kernel);
 
-    heap_top += bytes;
-    num_of_pages += (size_t)pages;
+    *top += bytes;
+    if (is_kernel)
+        knum_of_pages += (size_t)pages;
+    else 
+        num_of_pages += (size_t)pages;
     return c;
 }
 
-static void free_chunk(Chunk* c) {
+static void free_chunk(Chunk* c, char is_kernel) {
     if (c->prev) c->prev->next = c->next;
-    else         chunk_list = c->next;
+    else
+    {
+        Chunk** cl = is_kernel ? &kchunk_list : &chunk_list;
+        *cl = c->next;
+    }
     if (c->next) c->next->prev = c->prev;
 
-    if ((u64)c + (u64)c->pages * PMM_PAGE_SIZE == heap_top) {
-        heap_top = (u64)c;
+    u64* top = is_kernel ? &kheap_top : &heap_top;
+
+    if ((u64)c + (u64)c->pages * PMM_PAGE_SIZE == *top) {
+        *top = (u64)c;
     }
-    num_of_pages -= c->pages;
+
+    size_t* np = is_kernel ? &knum_of_pages : &num_of_pages;
+    *np -= c->pages;
     paging_free_unmap((u64)c, c->pages);
 }
 
-static void split_block(Block* block, size_t needed_size) {
+static void split_block(Block* block, size_t needed_size, char is_kernel) {
     if (block->size < needed_size + MIN_BLOCK_SIZE) {
         return;
     }
@@ -130,13 +162,13 @@ static void split_block(Block* block, size_t needed_size) {
     }
     block->phys_next = new_block;
     block->size = needed_size;
-    insert_into_free_list(new_block);
+    insert_into_free_list(new_block, is_kernel);
 }
 
-static Block* merge_with_next(Block* block) {
+static Block* merge_with_next(Block* block, char is_kernel) {
     Block* nxt = block->phys_next;
     if (nxt && nxt->is_free) {
-        remove_from_free_list(nxt);
+        remove_from_free_list(nxt, is_kernel);
         block->size += nxt->size;
         Block* after_nxt = nxt->phys_next;
         block->phys_next = after_nxt;
@@ -147,18 +179,27 @@ static Block* merge_with_next(Block* block) {
     return block;
 }
 
+static int in_heap(u64 p, char is_kernel) {
+    u64 base = is_kernel ? KERNEL_HEAP_BASE : HEAP_BASE;
+    u64 top  = is_kernel ? kheap_top : heap_top;
+    return p >= base + ALIGN(sizeof(Chunk)) + sizeof(Block) && p < top;
+}
+
 void init_allocator(void) {
     u64 f = irq_save();
     if (!is_init) {
-        if (grow_heap(0)) {
+        if (grow_heap(0, 0) && grow_heap(0, 1)) {
             is_init = 1;
         }
     }
     irq_restore(f);
 }
 
-void* allocate(size_t size) {
+void* allocate(size_t size, char is_kernel) {
     if (size == 0) return NULL_PTR;
+    
+    if (size > (size_t)(HEAP_LIMIT - HEAP_BASE) - sizeof(Block) - ALIGN(sizeof(Chunk)))
+        return NULL_PTR;
 
     u64 f = irq_save();
     if (!is_init) {
@@ -169,15 +210,16 @@ void* allocate(size_t size) {
     const size_t needed_size = ALIGN(size) + sizeof(Block);
 
     for (;;) {
-        Block* curr = free_list_head;
+        Block* curr = is_kernel ? kfree_list_head : free_list_head;
         while (curr) {
             if (curr->size >= needed_size) {
-                remove_from_free_list(curr);
+                remove_from_free_list(curr, is_kernel);
                 curr->is_free = 0;
+                curr->is_kernel = is_kernel;
                 curr->magic = magic;
 
                 if (curr->size > needed_size + MIN_BLOCK_SIZE) {
-                    split_block(curr, needed_size);
+                    split_block(curr, needed_size, is_kernel);
                 }
 
                 curr->chunk->used_blocks++;
@@ -188,7 +230,7 @@ void* allocate(size_t size) {
             curr = curr->free_next;
         }
 
-        if (!grow_heap(needed_size)) {
+        if (!grow_heap(needed_size, is_kernel)) {
             err("Failed to allocate memory: out of heap space\n");
             irq_restore(f);
             return NULL_PTR;
@@ -197,11 +239,19 @@ void* allocate(size_t size) {
     }
 }
 
-void release(void* ptr) {
+void release(void* ptr, char is_kernel) {
     if (!ptr) return;
 
     u64 f = irq_save();
-    Block* block = (Block*)ptr - 1;
+
+    u64 p = (u64)ptr;
+    if ((p & (ALIGNMENT - 1)) || !in_heap(p, is_kernel)) {
+        err("free: bad pointer\n"); 
+        irq_restore(f); 
+        return;
+    }
+
+    Block* block = (Block*)p - 1;
 
     if (block->magic != magic) {
         err("Segmentation fault (Invalid magic)\n");
@@ -210,6 +260,12 @@ void release(void* ptr) {
     }
     if (block->is_free) {
         err("Double free detected!\n");
+        irq_restore(f);
+        return;
+    }
+    if (block->is_kernel != is_kernel)
+    {
+        err("Cannot freed kernel block from user space");
         irq_restore(f);
         return;
     }
@@ -222,12 +278,13 @@ void release(void* ptr) {
 
     total_allocated -= block->size;
     block->is_free = 1;
+    block->is_kernel = is_kernel;
 
-    block = merge_with_next(block);
+    block = merge_with_next(block, is_kernel);
 
     if (block->phys_prev && block->phys_prev->is_free) {
         Block* prev = block->phys_prev;
-        remove_from_free_list(prev);
+        remove_from_free_list(prev, is_kernel);
         prev->size += block->size;
         prev->phys_next = block->phys_next;
         if (block->phys_next) {
@@ -236,12 +293,18 @@ void release(void* ptr) {
         block = prev;
     }
 
-    insert_into_free_list(block);
+    insert_into_free_list(block, is_kernel);
 
     if (--c->used_blocks == 0) {
-        remove_from_free_list(block);
-        free_chunk(c);
+        u64 end = (u64)c + (u64)c->pages * PMM_PAGE_SIZE;
+        u64 top = is_kernel ? kheap_top : heap_top;
+
+        if (end == top) {
+            remove_from_free_list(block, is_kernel);
+            free_chunk(c, is_kernel);
+        }
     }
+
     irq_restore(f);
 }
 
@@ -255,3 +318,5 @@ size_t allocation_size(void* ptr) {
     if (b->magic != magic || b->is_free) return 0;
     return b->size - sizeof(Block);
 }
+
+//hello from k1lya
