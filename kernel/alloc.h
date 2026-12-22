@@ -12,7 +12,7 @@ struct Chunk;
 
 typedef struct Block {
     size_t size;                 // payload + sizeof(Block)
-    int is_free   : 16; // 16 bits for "is_free" and other 16 bits for "is_kernel"
+    int is_free   : 16; // 16 bits for "is_free" and other 16 bits for "is_kernel", so size of block stil 64 bytes
     int is_kernel : 16;
     u32 magic;
     struct Block* phys_prev;

@@ -5,6 +5,7 @@
 #include "../libc/stdint.h"
 #include "../cpu/gdt.h"
 #include "../kernel/mmap.h"
+#include "../kernel/alloc.h"
 
 #define MAX_TASKS        16
 #define TASK_STACK_SIZE  4096
@@ -16,8 +17,8 @@
 
 #define TASK_ALLOC(size) malloc(size)
 #define TASK_FREE(ptr)   free(ptr)
-
-// TODO: allocate kernel_stack and other kernel stuff with kalloc instead of malloc
+#define KTASK_ALLOC(size) kmalloc(size)
+#define KTASK_FREE(ptr)   kfree(ptr)
 
 enum {
     TASK_FREE = 0,
@@ -193,7 +194,7 @@ int task_create_ex(void (*entry)(int, char**), int argc, char** argv, uint64_t s
         return -1;
     }
 
-    void *kstack = TASK_ALLOC(alloc_size);
+    void *kstack = KTASK_ALLOC(alloc_size);
     if (!kstack) {
         exit_critical(flags);
         return -2;
@@ -206,7 +207,7 @@ int task_create_ex(void (*entry)(int, char**), int argc, char** argv, uint64_t s
         ustack = TASK_ALLOC(alloc_size);
         if (!ustack)
         {
-            TASK_FREE(kstack);
+            KTASK_FREE(kstack);
             exit_critical(flags);
             return -2;
         }
@@ -221,7 +222,7 @@ int task_create_ex(void (*entry)(int, char**), int argc, char** argv, uint64_t s
     if(!fd_table)
     {
         TASK_FREE(ustack);
-        TASK_FREE(kstack);
+        KTASK_FREE(kstack);
         exit_critical(flags);
         return -2;
     }
@@ -341,7 +342,7 @@ void task_reap(void)
         kill:
         {
             if (tasks[i].kernel_stack) {
-                TASK_FREE(tasks[i].kernel_stack);
+                KTASK_FREE(tasks[i].kernel_stack);
                 tasks[i].kernel_stack = 0;
             }
             if (tasks[i].user_stack) {

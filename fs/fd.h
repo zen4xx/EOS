@@ -4,6 +4,7 @@
 #include "vfs.h"
 #include "../libc/stdint.h"
 #include "../libc/stdlib.h"
+#include "../kernel/alloc.h"
 
 typedef struct 
 {
@@ -19,7 +20,7 @@ typedef struct
 } fd_table_t;
 
 fd_table_t* fd_table_alloc(int max_fd);
-static inline void fd_table_free(fd_table_t* table) { free(table->files); free(table); };
+static inline void fd_table_free(fd_table_t* table) { kfree(table->files); kfree(table); };
 
 int fd_open(fd_table_t* table, const char* path, uint32_t flags);    // returns int fd decriptor and negative number if failed
 int fd_close(fd_table_t* table, int fd);                             // return 0 if success and negative number if failed

@@ -24,13 +24,13 @@ fd_table_t* fd_table_alloc(int max_fd)
     if (max_fd <= 0)
         return NULL;
 
-    fd_table_t* res = malloc(sizeof(fd_table_t));
-    fd_file* files = malloc(sizeof(fd_file) * max_fd);
+    fd_table_t* res = kmalloc(sizeof(fd_table_t));
+    fd_file* files = kmalloc(sizeof(fd_file) * max_fd);
     
     if (!files || !res)
     {   
-        free(res);
-        free(files);
+        kfree(res);
+        kfree(files);
         return NULL;
     }
 
