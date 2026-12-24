@@ -7,6 +7,7 @@ static long sc3(long n, long a, long b, long c) {
         : "a"(n), "D"(a), "S"(b), "d"(c) : "memory");
     return r;
 }
+
 int main(int argc, char **argv) {
-    sc3(7, 1, (long)"hello from ELF\n", 15);
+    sc3(7, 1, (long)"Hello world\n", 13);
 }

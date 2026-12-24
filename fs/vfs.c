@@ -2,6 +2,7 @@
 #include "../libc/string.h"
 #include "../libc/memory.h"
 #include "../libc/stdlib.h"
+#include "../kernel/alloc.h"
 
 #define O_RDONLY     0
 #define O_WRONLY     1
@@ -60,7 +61,7 @@ void vfs_node_release(vfs_node_t *node)
         node->ops = NULL;
         node->parent = NULL;
 
-        free(node);
+        kfree(node);
 
         if (mounted && mounted != node)
             vfs_node_release(mounted);
@@ -335,7 +336,7 @@ void vfs_init(void)
     if (vfs_root)
         return;
 
-    vfs_root = (vfs_node_t *)malloc(sizeof(vfs_node_t));
+    vfs_root = (vfs_node_t *)kmalloc(sizeof(vfs_node_t));
     if (!vfs_root)
         return;
 
@@ -508,7 +509,7 @@ vfs_file_t *vfs_open(const char *path, uint32_t flags)
         }
     }
 
-    vfs_file_t *file = (vfs_file_t *)malloc(sizeof(vfs_file_t));
+    vfs_file_t *file = (vfs_file_t *)kmalloc(sizeof(vfs_file_t));
 
     if (!file)
         goto fail_node;
@@ -796,7 +797,7 @@ void vfs_close(vfs_file_t *file)
         file->node = NULL;
     }
 
-    free(file);
+    kfree(file);
 }
 
 int vfs_get_cwd(char *dst, uint32_t size)

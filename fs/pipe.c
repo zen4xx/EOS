@@ -32,7 +32,7 @@ static int pipe_read_close(vfs_node_t *n)
     pipe_t *p = n->device;
     p->readers--;
     if (p->readers == 0 && p->writers == 0)
-        free(p);
+        kfree(p);
     return 0;
 }
 
@@ -60,7 +60,7 @@ static int pipe_write_close(vfs_node_t *n)
     pipe_t *p = n->device;
     p->writers--;
     if (p->readers == 0 && p->writers == 0)
-        free(p);
+        kfree(p);
     return 0;
 }
 
@@ -69,9 +69,9 @@ static vfs_ops_t pipe_write_ops = { .write = pipe_write, .close = pipe_write_clo
 
 static vfs_file_t *pipe_make_file(pipe_t *p, int is_write)
 {
-    vfs_node_t *n = malloc(sizeof(vfs_node_t));
-    vfs_file_t *f = malloc(sizeof(vfs_file_t));
-    if (!n || !f) { free(n); free(f); return NULL; }
+    vfs_node_t *n = kmalloc(sizeof(vfs_node_t));
+    vfs_file_t *f = kmalloc(sizeof(vfs_file_t));
+    if (!n || !f) { kfree(n); kfree(f); return NULL; }
 
     memset(n, 0, sizeof(*n));
     n->flags     = VFS_FLAG_DEVICE;
@@ -89,7 +89,7 @@ static vfs_file_t *pipe_make_file(pipe_t *p, int is_write)
 
 int pipe_create(vfs_file_t **rf, vfs_file_t **wf)
 {
-    pipe_t *p = malloc(sizeof(pipe_t));
+    pipe_t *p = kmalloc(sizeof(pipe_t));
     if (!p) return -1;
     memset(p, 0, sizeof(*p));
 
@@ -98,7 +98,7 @@ int pipe_create(vfs_file_t **rf, vfs_file_t **wf)
     if (!*rf || !*wf) {
         if (*rf) vfs_close(*rf);
         if (*wf) vfs_close(*wf);
-        free(p);
+        kfree(p);
         return -1;
     }
     return 0;

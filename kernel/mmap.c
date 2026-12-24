@@ -26,7 +26,7 @@
 #define GUARD_LOW_END    0x00100000ULL
 #define GUARD_POOL_BASE  0x00800000ULL
 #define GUARD_HEAP_BASE  0x40000000ULL
-#define GUARD_HEAP_LIMIT 0x80000000ULL
+#define GUARD_HEAP_LIMIT 0x85000000ULL
 
 typedef struct {
     uint64_t    base;       /* page-aligned VA */

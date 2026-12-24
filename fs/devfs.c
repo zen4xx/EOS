@@ -59,9 +59,9 @@ vfs_node_t *devfs_register(const char *name, vfs_ops_t *ops, void *priv)
     if (!devfs_root || !name || !ops || devfs_finddir(devfs_root, name))
         return NULL;
 
-    vfs_node_t *node = malloc(sizeof(vfs_node_t));
-    devfs_entry_t *e = malloc(sizeof(devfs_entry_t));
-    if (!node || !e) { free(node); free(e); return NULL; }
+    vfs_node_t *node = kmalloc(sizeof(vfs_node_t));
+    devfs_entry_t *e = kmalloc(sizeof(devfs_entry_t));
+    if (!node || !e) { kfree(node); kfree(e); return NULL; }
 
     memset(node, 0, sizeof(*node));
     strncpy(node->name, name, VFS_MAX_NAME - 1);
@@ -192,7 +192,7 @@ int devfs_init(void)
     if (devfs_root)
         return 0;
 
-    devfs_root = malloc(sizeof(vfs_node_t));
+    devfs_root = kmalloc(sizeof(vfs_node_t));
     if (!devfs_root)
         return -1;
     memset(devfs_root, 0, sizeof(vfs_node_t));

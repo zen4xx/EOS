@@ -74,10 +74,10 @@ static void *map_elf(const char *path, size_t *sz)
     if (fd < 0) return MAP_FAILED;
 
     struct stat s;
-    if (fstat(fd, &s) != 0) return MAP_FAILED;
+    if (fstat(fd, &s) != 0) { close(fd); return MAP_FAILED; }
 
     void *p = mmap(NULL, s.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
-    if (p == MAP_FAILED) return MAP_FAILED;
+    if (p == MAP_FAILED) { close(fd); return MAP_FAILED; }
 
     close(fd);
     *sz = s.st_size;

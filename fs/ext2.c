@@ -5,6 +5,8 @@
 #include "buf.h"
 #include "vfs.h"
 
+#include "../kernel/alloc.h"
+
 #define EXT2_SUPERBLOCK_OFFSET_LBA 2
 
 static vfs_ops_t ext2_vfs_ops = {
@@ -835,7 +837,7 @@ vfs_node_t *ext2_vfs_finddir(vfs_node_t *node, const char *name)
         return NULL;
     }
 
-    vfs_node_t *new_node = (vfs_node_t *)malloc(sizeof(vfs_node_t));
+    vfs_node_t *new_node = (vfs_node_t *)kmalloc(sizeof(vfs_node_t));
     if (!new_node) return NULL;
     
     memset(new_node, 0, sizeof(vfs_node_t));
@@ -904,20 +906,20 @@ int ext2_vfs_truncate(vfs_node_t *node)
 
 int vfs_mount_ext2_root(void) 
 {
-    ext2_fs_t *fs = (ext2_fs_t *)malloc(sizeof(ext2_fs_t));
+    ext2_fs_t *fs = (ext2_fs_t *)kmalloc(sizeof(ext2_fs_t));
     if (!fs) return -1;
     
     memset(fs, 0, sizeof(ext2_fs_t));
     
     int res = ext2_mount(fs);
     if (res != 0) {
-        free(fs);
+        kfree(fs);
         return res;
     }
 
-    vfs_node_t *ext2_root = (vfs_node_t *)malloc(sizeof(vfs_node_t));
+    vfs_node_t *ext2_root = (vfs_node_t *)kmalloc(sizeof(vfs_node_t));
     if (!ext2_root) {
-        free(fs);
+        kfree(fs);
         return -1;
     }
     
@@ -934,9 +936,9 @@ int vfs_mount_ext2_root(void)
 
     if (vfs_root) {
         if (vfs_root->device) {
-            free(vfs_root->device);
+            kfree(vfs_root->device);
         }
-        free(vfs_root); 
+        kfree(vfs_root); 
     }
     
     vfs_root = ext2_root;
@@ -954,7 +956,7 @@ vfs_node_t *ext2_vfs_create(vfs_node_t *parent, const char *name)
         return NULL;
     }
     
-    vfs_node_t *new_node = (vfs_node_t *)malloc(sizeof(vfs_node_t));
+    vfs_node_t *new_node = (vfs_node_t *)kmalloc(sizeof(vfs_node_t));
     if (!new_node) return NULL;
     
     memset(new_node, 0, sizeof(vfs_node_t));
@@ -983,7 +985,7 @@ vfs_node_t *ext2_vfs_mkdir(vfs_node_t *parent, const char *name)
         return NULL;
     }
     
-    vfs_node_t *new_node = (vfs_node_t *)malloc(sizeof(vfs_node_t));
+    vfs_node_t *new_node = (vfs_node_t *)kmalloc(sizeof(vfs_node_t));
     if (!new_node) return NULL;
     
     memset(new_node, 0, sizeof(vfs_node_t));
