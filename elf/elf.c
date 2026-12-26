@@ -4,7 +4,9 @@
 #include "../libc/mman.h"
 #include "../libc/stat.h"
 #include "../kernel/pmm.h"
+#include "../kernel/paging.h"
 #include "../multitasking/mt.h"
+#include "../kernel/mmap.h"
 
 #define	ELFMAG		"\177ELF"
 #define	SELFMAG		4
@@ -84,170 +86,97 @@ static void *map_elf(const char *path, size_t *sz)
     return p;
 }
 
-char elf_load(const char *path, elf_image_t *image)
+char elf_load(const char *path, elf_image_t *image, addr_space_t *as)
 {
-    if (!image)
-        return -7;
-
-    image->entry = 0;
-    image->base = 0;
-    image->size = 0;
+    if (!image || !as) return -7;
+    image->entry = 0; image->base = 0; image->size = 0;
 
     size_t sz;
     char *elf = map_elf(path, &sz);
     if (elf == MAP_FAILED) return -8;
 
     Elf64_Ehdr *eh = (Elf64_Ehdr*)elf;
-
     char is_valid = validate_elf(eh, sz);
-
-    if (is_valid != 0)
-    {
-        munmap(elf, sz);
-        return is_valid;
-    }
+    if (is_valid != 0) { munmap(elf, sz); return is_valid; }
 
     uint32_t e_phoff = eh->e_phoff;
     uint16_t e_phnum = eh->e_phnum;
-    //uint16_t e_phentsize = eh->e_phentsize;
-
     Elf64_Phdr *phdrs = (Elf64_Phdr *)(elf + e_phoff);
-
-	size_t mask = PMM_PAGE_SIZE - 1;
-
+    size_t mask = PMM_PAGE_SIZE - 1;
     int is_pie = (eh->e_type == ET_DYN);
 
-	uint64_t min_vaddr = -1;
-	uint64_t max_vaddr =  0;
-
+    uint64_t min_vaddr = -1, max_vaddr = 0;
     for (int i = 0; i < e_phnum; i++) {
-       Elf64_Phdr *ph = &phdrs[i];
-
-        if (ph->p_type != PT_LOAD)
-            continue;
-
-        if (ph->p_vaddr < min_vaddr)
-            min_vaddr = ph->p_vaddr;
-
-        if (ph->p_vaddr + ph->p_memsz > max_vaddr)
-            max_vaddr = ph->p_vaddr + ph->p_memsz;
+        Elf64_Phdr *ph = &phdrs[i];
+        if (ph->p_type != PT_LOAD) continue;
+        if (ph->p_vaddr < min_vaddr) min_vaddr = ph->p_vaddr;
+        if (ph->p_vaddr + ph->p_memsz > max_vaddr) max_vaddr = ph->p_vaddr + ph->p_memsz;
     }
+    uint64_t aligned_min = min_vaddr & ~mask;
+    size_t total_size = (max_vaddr - aligned_min + mask) & ~mask;
 
-	uint64_t aligned_min = min_vaddr & ~mask;
-	size_t total_size = (max_vaddr - aligned_min + mask) & ~mask;
-
-	uintptr_t load_base = 0;
-	void *reserved = NULL;
-
+    uintptr_t load_base = 0;
+    void *reserved = NULL;
     if (is_pie) {
-        reserved = mmap(NULL, total_size,
-                        PROT_NONE,
-                        MAP_PRIVATE | MAP_ANONYMOUS,
-                        -1, 0);
-        if (reserved == MAP_FAILED)
-        {
-            munmap(elf, sz);
-            return -8;
-        }
-
+        reserved = mmap_into(as, NULL, total_size, PROT_NONE,
+                             MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (reserved == MAP_FAILED) { munmap(elf, sz); return -8; }
         load_base = (uintptr_t)reserved - aligned_min;
     }
 
     for (uint16_t i = 0; i < e_phnum; i++) {
-	    Elf64_Phdr *ph = &phdrs[i];
-
-		if (ph->p_type != PT_LOAD)
-			continue;
+        Elf64_Phdr *ph = &phdrs[i];
+        if (ph->p_type != PT_LOAD) continue;
 
         uint64_t seg_page_vaddr = ph->p_vaddr & ~mask;
-        size_t seg_page_offset = ph->p_vaddr - seg_page_vaddr;
+        size_t seg_page_offset  = ph->p_vaddr - seg_page_vaddr;
         size_t map_size = (seg_page_offset + ph->p_memsz + mask) & ~mask;
-
         void *target = (void *)(load_base + seg_page_vaddr);
-        void *seg = mmap(target, map_size,
-                 PROT_READ | PROT_WRITE,
-                 MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED,
-                 -1, 0);
 
-        if (seg == MAP_FAILED)
-        {
-            munmap(elf, sz);
-            if (is_pie)
-                munmap(reserved, total_size);
-            return -8;
-        }
-        
-        if (ph->p_filesz > 0) {
-            memcpy((uint8_t *)seg + seg_page_offset,
-                   (uint8_t *)elf + ph->p_offset,
-                   ph->p_filesz);
+        void *seg = mmap_into(as, target, map_size, PROT_READ | PROT_WRITE,
+                              MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+        if (seg == MAP_FAILED) { munmap(elf, sz); return -8; }
+
+        for (uint64_t off = 0; off < ph->p_filesz; ) {
+            uint64_t va = (uint64_t)seg + seg_page_offset + off;
+            uint64_t pa = paging_virt_to_phys_in(as->cr3, va);
+            uint64_t n  = PMM_PAGE_SIZE - (va & (PMM_PAGE_SIZE - 1));
+            if (n > ph->p_filesz - off) n = ph->p_filesz - off;
+            memcpy((void *)pa, (uint8_t *)elf + ph->p_offset + off, n);
+            off += n;
         }
 
-    	int mem_protect = 0;
+        int mem_protect = 0;
+        if (ph->p_flags & 4) mem_protect |= PROT_READ;
+        if (ph->p_flags & 2) mem_protect |= PROT_WRITE;
+        if (ph->p_flags & 1) mem_protect |= PROT_EXEC;
+        if (mprotect_in(as, seg, map_size, mem_protect) != 0) { munmap(elf, sz); return -11; }
+    }
 
-		if (ph->p_flags & 4) // PF_R
-			mem_protect = mem_protect | PROT_READ;
-		if (ph->p_flags & 2) // PF_W
-			mem_protect = mem_protect | PROT_WRITE;
-		if (ph->p_flags & 1) // PF_X
-			mem_protect = mem_protect | PROT_EXEC;
-
-        if (mprotect(seg, map_size, mem_protect) != 0) {
-            munmap(elf, sz);
-            munmap(reserved, total_size);
-            return -11; // mprotect failed
-        }
-	}
-
-    //relocation logic
     if (is_pie) {
         Elf64_Dyn *dyn = NULL;
-        for (int i = 0; i < e_phnum; i++) {
-            if (phdrs[i].p_type == PT_DYNAMIC) {
-                dyn = (Elf64_Dyn *)(load_base + phdrs[i].p_vaddr);
-                break;
-            }
-        }
-        if (!dyn)
-        {
-            munmap(elf, sz);
-            if (is_pie)
-                munmap(reserved, total_size);
-            return -9; //pt without dynamic
-        }
+        for (int i = 0; i < e_phnum; i++)
+            if (phdrs[i].p_type == PT_DYNAMIC) { dyn = (Elf64_Dyn *)(load_base + phdrs[i].p_vaddr); break; }
+        if (!dyn) { munmap(elf, sz); return -9; }
 
-        Elf64_Rela *rela = NULL;
-        size_t rela_sz = 0;
-
+        Elf64_Rela *rela = NULL; size_t rela_sz = 0;
         for (Elf64_Dyn *d = dyn; d->d_tag != 0; d++) {
-            if (d->d_tag == DT_RELA)
-                rela = (Elf64_Rela *)(load_base + d->d_un.d_ptr);
-            else if (d->d_tag == DT_RELASZ)
-                rela_sz = d->d_un.d_val;
+            if (d->d_tag == DT_RELA)   rela = (Elf64_Rela *)(load_base + d->d_un.d_ptr);
+            if (d->d_tag == DT_RELASZ) rela_sz = d->d_un.d_val;
         }
-
         for (size_t i = 0; i < rela_sz / sizeof(Elf64_Rela); i++) {
             Elf64_Rela *r = &rela[i];
-            if (ELF64_R_TYPE(r->r_info) == R_X86_64_RELATIVE) {
-                *(uint64_t*)(load_base + r->r_offset) = load_base + r->r_addend;
-            } else {
-                munmap(elf, sz);
-                if (is_pie)
-                    munmap(reserved, total_size);
-                return -10; //unsupported relocation
-            }
+            if (ELF64_R_TYPE(r->r_info) != R_X86_64_RELATIVE) { munmap(elf, sz); return -10; }
+            uint64_t pa = paging_virt_to_phys_in(as->cr3, load_base + r->r_offset);
+            *(uint64_t *)pa = load_base + r->r_addend;
         }
     }
 
-    uint64_t entry = load_base + eh->e_entry;
-    image->entry = entry;
-    image->base = load_base + aligned_min;
-    image->size = total_size;
-
+    image->entry = load_base + eh->e_entry;
+    image->base  = load_base + aligned_min;
+    image->size  = total_size;
     munmap(elf, sz);
-    if (is_pie)
-        image->base = (uint64_t)reserved;
-
+    if (is_pie) image->base = (uint64_t)reserved;
     return 0;
 }
 

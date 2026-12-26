@@ -4,7 +4,8 @@
 #include "../libc/string.h"
 #include "../libc/stdint.h"
 #include "../cpu/gdt.h"
-#include "../kernel/mmap.h"
+#include "../kernel/as.h"
+#include "../kernel/paging.h"
 #include "../kernel/alloc.h"
 
 #define MAX_TASKS        16
@@ -36,22 +37,17 @@ struct task {
     uint64_t kernel_stack_top;
     void *kernel_stack;
     void *user_stack;
-    uint64_t stack_size;
 
     char **argv; // memory for arguments
     fd_table_t *table;
+    addr_space_t *as;
 
-    int argc;
+    uint32_t stack_size;
+    uint16_t argc;
     char state;
     char is_fg;
 };
-
-typedef struct {
-    uint64_t base;
-    uint64_t size;
-} task_image_t;
-
-static task_image_t task_images[MAX_TASKS];
+_Static_assert(sizeof(struct task) == 64, "struct task must stay one cache line");
 
 struct irq_frame {
     uint64_t r15, r14, r13, r12, r11, r10, r9, r8;  // offsets 0-56
@@ -136,6 +132,11 @@ uint64_t schedule_handler(uint64_t rsp)
 
     tss_set_kernel_stack(tasks[current_task].kernel_stack_top);
 
+    uint64_t root = tasks[current_task].as ? tasks[current_task].as->cr3
+                                           : paging_kernel_cr3();
+    if (root != paging_active_cr3())
+        paging_switch(root);
+
     return tasks[current_task].kernel_rsp;
 }
 
@@ -173,9 +174,14 @@ void task_exit(void)
     for (;;) asm volatile("cli; hlt");
 }
 
-int task_create_ex(void (*entry)(int, char**), int argc, char** argv, uint64_t stack_size, char is_foreground, char is_user_space, vfs_file_t *fd0, vfs_file_t *fd1, vfs_file_t *fd2, uint64_t image_base, uint64_t image_size)
+int task_create_ex(void (*entry)(int, char**), int argc, char** argv, uint64_t stack_size, char is_foreground, char is_user_space, vfs_file_t *fd0, vfs_file_t *fd1, vfs_file_t *fd2, uint64_t image_base, uint64_t image_size, addr_space_t *as)
 {
     if (entry == 0) return -1;
+    if (stack_size > 0xFFFFFFF0ULL) return -1;
+    if (argc < 0 || argc > 65535) return -1;
+
+    (void)image_base;
+    (void)image_size;
 
     if (stack_size < MIN_STACK_SIZE) {
         stack_size = MIN_STACK_SIZE;
@@ -268,12 +274,31 @@ int task_create_ex(void (*entry)(int, char**), int argc, char** argv, uint64_t s
 
 argv_fail:
 
-
-
     f->r14 = (uint64_t)task_argv;
 
+    addr_space_t *task_as = NULL;
+    if (is_user_space)
+    {
+        task_as = as ? as : as_create();
+        if (!task_as)
+        {
+            for (int j = 0; j < fd_table->max_fd; j++)
+                fd_close(fd_table, j);
+            fd_table_free(fd_table);
+            if (task_argv)
+            {
+                for (int j = 0; j < argc; ++j) free(task_argv[j]);
+                free(task_argv);
+            }
+            TASK_FREE(ustack);
+            KTASK_FREE(kstack);
+            exit_critical(flags);
+            return -2;
+        }
+    }
+
     f->rip = (uint64_t)task_start;
-    
+
     if (is_user_space)
     {
         f->cs = USER_CS;
@@ -285,21 +310,19 @@ argv_fail:
         f->ss = KERNEL_DS;
         f->rsp = ktop;
     }
-    
-    f->rflags = 0x202; 
-    
-    task_images[i].base = image_base;
-    task_images[i].size = image_size;
+
+    f->rflags = 0x202;
 
     tasks[i].kernel_rsp = (uint64_t)f;
     tasks[i].kernel_stack_top = ktop;
     tasks[i].state = TASK_READY;
     tasks[i].kernel_stack = kstack;
     tasks[i].user_stack = ustack;
-    tasks[i].stack_size = alloc_size;
+    tasks[i].stack_size = (uint32_t)alloc_size;
     tasks[i].argv = task_argv;
-    tasks[i].argc = argc;
+    tasks[i].argc = (uint16_t)argc;
     tasks[i].table = fd_table;
+    tasks[i].as = task_as;
 
     if (num_fg_task == 0) {
         tasks[i].is_fg = is_foreground;
@@ -316,7 +339,7 @@ argv_fail:
 
 int task_create(void (*entry)(int, char**), int argc, char** argv, char is_foreground, char is_user_space)
 {
-    return task_create_ex(entry, argc, argv, TASK_STACK_SIZE, is_foreground, is_user_space, NULL, NULL, NULL, 0, 0);
+    return task_create_ex(entry, argc, argv, TASK_STACK_SIZE, is_foreground, is_user_space, NULL, NULL, NULL, 0, 0, NULL);
 }
 
 void task_reap(void)
@@ -368,25 +391,18 @@ void task_reap(void)
                     free(tasks[i].argv[j]);
                 }
                 free(tasks[i].argv);
+                tasks[i].argv = NULL;
             }
 
-            if (task_images[i].size) {
-                int result = sys_munmap((void*)task_images[i].base, task_images[i].size);
-
-                if (result != 0) {
-                    exit_critical(flags);
-                    return;
-                }
-
-                task_images[i].base = 0;
-                task_images[i].size = 0;
+            if (tasks[i].as) {
+                as_destroy(tasks[i].as);
+                tasks[i].as = NULL;
             }
         }
     }
 
     exit_critical(flags);
 }
-
 
 void start_first_task(void) {
     uint64_t flags = enter_critical();
@@ -402,6 +418,11 @@ void start_first_task(void) {
     current_task = first;
     tasks[first].state = TASK_RUNNING;
     tss_set_kernel_stack(tasks[first].kernel_stack_top);
+
+    uint64_t root = tasks[first].as ? tasks[first].as->cr3 : paging_kernel_cr3();
+    if (root != paging_active_cr3())
+        paging_switch(root);
+
     scheduler_enabled = 1;
 
     start_task(tasks[first].kernel_rsp);
@@ -411,6 +432,12 @@ void start_first_task(void) {
 fd_table_t* get_current_fd_table()
 {
     return tasks[current_task].table;
+}
+
+addr_space_t *get_current_as(void)
+{
+    if (current_task < 0) return NULL;
+    return tasks[current_task].as;
 }
 
 int task_finished(int id)

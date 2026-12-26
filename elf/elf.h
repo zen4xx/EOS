@@ -2,6 +2,7 @@
 #define ELF_H
 
 #include "../libc/stdint.h"
+#include "../kernel/as.h"
 
 typedef struct
 {
@@ -53,7 +54,7 @@ typedef struct {
     uint64_t size;
 } elf_image_t;
 
-char elf_load(const char *path, elf_image_t *image);
+char elf_load(const char *path, elf_image_t *image, addr_space_t *as);
 void elf_resolve_err(char code, char* str, size_t len);
 
 #endif

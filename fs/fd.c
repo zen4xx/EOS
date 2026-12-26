@@ -123,3 +123,14 @@ int fd_install(fd_table_t *t, vfs_file_t *file)
     t->files[fd].is_free = 0;
     return fd;
 }
+
+vfs_file_t* fd_get(fd_table_t* table, int fd)
+{
+    if (!table)
+        return NULL;
+
+    if (fd < 0 || fd >= table->max_fd)
+        return NULL;
+
+    return table->files[fd].file;
+}

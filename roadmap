@@ -6,6 +6,6 @@ multitasking - done
 move task to ring 3 from ring 0 - done
 IPC
 file system - done (ext2, vfs, fd)
-elf64 parser - one
+elf64 parser - done
 VGA text mode to VESA/VBE framebuffer
 usb
