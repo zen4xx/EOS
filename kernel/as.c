@@ -2,6 +2,7 @@
 #include "paging.h"
 #include "alloc.h"
 #include "../libc/memory.h"
+#include "../kernel/irqflags.h"
 
 addr_space_t *as_create(void) {
     addr_space_t *as = kmalloc(sizeof(addr_space_t));

@@ -300,16 +300,19 @@ void exec(char *cmd)
         free(st); goto out;
     }
 
-    addr_space_t *as = as_create();
-
     const command_t *c[MAX_STAGES];
     elf_image_t images[MAX_STAGES] = {0};
+    addr_space_t *as[MAX_STAGES] = {0};
+
+    char is_fg = cmd[strlen(cmd) - 1] == '&' ? 0 : 1;
+
     for (int i = 0; i < nst; i++) {
         c[i] = resolve(st[i].argv[0]);
         if (!c[i]) {
+            as[i] = as_create();
             if (st[i].argv[0][0] == '.' && st[i].argv[0][1] == '/')
             {
-                char res = elf_load(st[i].argv[0] + 2, &images[i], as);
+                char res = elf_load(st[i].argv[0] + 2, &images[i], as[i]);
                 if (res != 0)
                 {
                     print("failed to run \"");
@@ -326,7 +329,7 @@ void exec(char *cmd)
             }
             else
             {
-                as_destroy(as);
+                as_destroy(as[i]);
                 print("unknown command: "); print(st[i].argv[0]); print("\n");
                 free(st); goto out;
             }
@@ -337,19 +340,19 @@ void exec(char *cmd)
     for (int i = 0; i < nst; i++) {
         if (st[i].in) {
             fin[i] = vfs_open(st[i].in, O_RDONLY);
-            if (!fin[i]) { print("cannot open "); print(st[i].in); print("\n"); goto fail_files; as_destroy(as); }
+            if (!fin[i]) { print("cannot open "); print(st[i].in); print("\n"); goto fail_files; as_destroy(as[i]); }
         }
         if (st[i].out) {
             fout[i] = vfs_open(st[i].out,
                 O_WRONLY | O_CREAT | (st[i].append ? O_APPEND : O_TRUNC));
-            if (!fout[i]) { print("cannot open "); print(st[i].out); print("\n"); goto fail_files; as_destroy(as); }
+            if (!fout[i]) { print("cannot open "); print(st[i].out); print("\n"); goto fail_files; as_destroy(as[i]); }
         }
     }
 
     vfs_file_t *pr[MAX_STAGES - 1], *pw[MAX_STAGES - 1];
     int npipes = nst - 1, made = 0;
     for (int i = 0; i < npipes; i++) {
-        if (pipe_create(&pr[i], &pw[i]) != 0){ goto fail_pipes; as_destroy(as); }
+        if (pipe_create(&pr[i], &pw[i]) != 0){ goto fail_pipes; as_destroy(as[i]); }
         made++;
     }
 
@@ -369,12 +372,12 @@ void exec(char *cmd)
             fn = c[i]->fn;
             argc = st[i].argc > 1 ? st[i].argc : 0;
             argv = st[i].argc > 1 ? st[i].argv : NULL;
-            ids[i] = task_create_ex(fn, argc, argv, TASK_STACK_SIZE, 1, 1, fd0, fd1, NULL, 0, 0, as);
+            ids[i] = task_create_ex(fn, argc, argv, TASK_STACK_SIZE, is_fg, 1, fd0, fd1, NULL, 0, 0, as[i]);
         } else {
             fn = (cmd_fn_t)images[i].entry;
             argc = st[i].argc;
             argv = st[i].argv;
-            ids[i] = task_create_ex(fn, argc, argv, TASK_STACK_SIZE, 1, 1, fd0, fd1, NULL, images[i].base, images[i].size, as);
+            ids[i] = task_create_ex(fn, argc, argv, TASK_STACK_SIZE, is_fg, 1, fd0, fd1, NULL, images[i].base, images[i].size, as[i]);
             if (ids[i] >= 0)
             {
                 images[i].base = 0;
