@@ -56,9 +56,9 @@ static const command_t commands[] = {
     { "shutdown", cmd_shutdown, "power off" },
     { "reboot",   cmd_reboot,   "reboot" },
     { "ls",       cmd_ls,       "list directory" },
-    { "cat",     cmd_cat,      "print files" },
-    { "test",    cmd_test,     "run test task" },
-    { "ete",     ete,          "eos text editor" },
+    { "cat",      cmd_cat,      "print files" },
+    { "test",     cmd_test,     "run test task" },
+    { "ete",      ete,          "eos text editor" },
 };
 
 #define NCOMMANDS (sizeof(commands) / sizeof(commands[0]))
@@ -91,7 +91,7 @@ static void cmd_help(int argc, char **argv)
         print(commands[i].desc);
         print("\n");
     }
-    print("operators: |  <  >  >> ./\n");
+    print("operators: |  <  >  >>  ./  &\n");
 }
 
 static void cmd_clear(int argc, char **argv)
@@ -287,6 +287,8 @@ void exec(char *cmd)
     if (!cmd) return;
     if (*cmd == '\n') return;
 
+    __asm__ volatile("cli");
+
     vect_t toks;
     vect_init(&toks, sizeof(char *));
     if (tokenize(cmd, &toks) != 0) goto out;
@@ -304,7 +306,7 @@ void exec(char *cmd)
     elf_image_t images[MAX_STAGES] = {0};
     addr_space_t *as[MAX_STAGES] = {0};
 
-    char is_fg = cmd[strlen(cmd) - 1] == '&' ? 0 : 1;
+    char is_fg = cmd[strlen(cmd) - 2] == '&' ? 0 : 1;
 
     for (int i = 0; i < nst; i++) {
         c[i] = resolve(st[i].argv[0]);
@@ -365,24 +367,30 @@ void exec(char *cmd)
         if (i < nst - 1 && fd1 != pw[i])   vfs_close(pw[i]);
 
         cmd_fn_t fn;
-        int argc;
-        char **argv;
+        int argc = st[i].argc > 1 ? st[i].argc : 0;
+        char **argv = st[i].argc > 1 ? st[i].argv : NULL;
 
         if (c[i]) {
             fn = c[i]->fn;
-            argc = st[i].argc > 1 ? st[i].argc : 0;
-            argv = st[i].argc > 1 ? st[i].argv : NULL;
             ids[i] = task_create_ex(fn, argc, argv, TASK_STACK_SIZE, is_fg, 1, fd0, fd1, NULL, 0, 0, as[i]);
         } else {
             fn = (cmd_fn_t)images[i].entry;
-            argc = st[i].argc;
-            argv = st[i].argv;
             ids[i] = task_create_ex(fn, argc, argv, TASK_STACK_SIZE, is_fg, 1, fd0, fd1, NULL, images[i].base, images[i].size, as[i]);
             if (ids[i] >= 0)
             {
                 images[i].base = 0;
                 images[i].size = 0;
             }
+        }
+
+        if (!is_fg)
+        {
+            print(st[i].argv[0]);
+            print(" started, with PID: ");
+            char str[10];
+            itoa(ids[i], str);
+            print(str);
+            print("\n");
         }
 
 
@@ -398,8 +406,11 @@ void exec(char *cmd)
         spawned++;
     }
 
-    for (int i = 0; i < spawned; i++)
-        task_wait(ids[i]);
+    if (is_fg)
+    {
+        for (int i = 0; i < spawned; i++)
+            task_wait(ids[i]);
+    }
 
     free(st);
     goto out;
@@ -416,6 +427,8 @@ out:
     for (int i = 0; i < vect_get_size(&toks); i++)
         free(*(char **)vect_get(&toks, i));
     vect_delete(&toks);
+
+    __asm__ volatile("sti");
 }
 
 void shell(int argc, char **argv)
