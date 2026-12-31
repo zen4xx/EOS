@@ -372,10 +372,10 @@ void exec(char *cmd)
 
         if (c[i]) {
             fn = c[i]->fn;
-            ids[i] = task_create_ex(fn, argc, argv, TASK_STACK_SIZE, is_fg, 1, fd0, fd1, NULL, 0, 0, as[i]);
+            ids[i] = task_create_ex(fn, argc, argv, TASK_STACK_SIZE, is_fg, 1, fd0, fd1, NULL, as[i]);
         } else {
             fn = (cmd_fn_t)images[i].entry;
-            ids[i] = task_create_ex(fn, argc, argv, TASK_STACK_SIZE, is_fg, 1, fd0, fd1, NULL, images[i].base, images[i].size, as[i]);
+            ids[i] = task_create_ex(fn, argc, argv, TASK_STACK_SIZE, is_fg, 1, fd0, fd1, NULL, as[i]);
             if (ids[i] >= 0)
             {
                 images[i].base = 0;

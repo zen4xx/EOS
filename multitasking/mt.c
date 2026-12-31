@@ -174,14 +174,11 @@ void task_exit(void)
     for (;;) asm volatile("cli; hlt");
 }
 
-int task_create_ex(void (*entry)(int, char**), int argc, char** argv, uint64_t stack_size, char is_foreground, char is_user_space, vfs_file_t *fd0, vfs_file_t *fd1, vfs_file_t *fd2, uint64_t image_base, uint64_t image_size, addr_space_t *as)
+int task_create_ex(void (*entry)(int, char**), int argc, char** argv, uint64_t stack_size, char is_foreground, char is_user_space, vfs_file_t *fd0, vfs_file_t *fd1, vfs_file_t *fd2, addr_space_t *as)
 {
     if (entry == 0) return -1;
     if (stack_size > 0xFFFFFFF0ULL) return -1;
     if (argc < 0 || argc > 65535) return -1;
-
-    (void)image_base;
-    (void)image_size;
 
     if (stack_size < MIN_STACK_SIZE) {
         stack_size = MIN_STACK_SIZE;
@@ -339,7 +336,7 @@ argv_fail:
 
 int task_create(void (*entry)(int, char**), int argc, char** argv, char is_foreground, char is_user_space)
 {
-    return task_create_ex(entry, argc, argv, TASK_STACK_SIZE, is_foreground, is_user_space, NULL, NULL, NULL, 0, 0, NULL);
+    return task_create_ex(entry, argc, argv, TASK_STACK_SIZE, is_foreground, is_user_space, NULL, NULL, NULL, NULL);
 }
 
 void task_reap(void)
